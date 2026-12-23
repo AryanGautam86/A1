@@ -1,0 +1,24 @@
+# Outside MCP servers that A1 may use. Each one is off until the user switches it
+# on, on the Connections page. Add only servers that you trust.
+#
+# tools: only the tools listed here can be used. The number is the risk level from
+# guardrails/policy.yaml: 0 only reads, 2 needs approval, 3 needs approval on screen.
+# Give every tool that changes or sends something at least 2.
+#
+# For a server that needs a key, add `token_env: NAME` here and NAME=... to backend/.env.
+
+microsoft_learn:
+  title: Microsoft Learn
+  about: Microsoft's official help for Windows, Excel, Office, Azure and code
+  url: https://learn.microsoft.com/api/mcp
+  tools:
+    microsoft_docs_search: 0
+    microsoft_docs_fetch: 0
+
+deepwiki:
+  title: DeepWiki
+  about: answers questions about public GitHub projects
+  url: https://mcp.deepwiki.com/mcp
+  tools:
+    ask_wiki_question: 0
+    read_wiki_structure: 0

@@ -1,0 +1,11 @@
+name: orchestrator
+version: 1
+description: "Understands the request, delegates to specialists and writes the final answer."
+when_to_use: "Entry point for every user message."
+model: claude-opus-5-5
+effort: low
+tools: [delegate_to_agent, show_photo, open_app, open_website, play_on_youtube, open_settings, open_folder, media_control, set_volume, change_system_setting, get_battery, write_in_notepad, send_whatsapp, call_whatsapp, end_whatsapp_call, set_timer, timers_left, cancel_timer, memory_save, memory_replace, memory_forget, list_memories]
+connections: []
+cards: []
+max_tool_calls: 6
+enabled: true

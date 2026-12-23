@@ -1,0 +1,11 @@
+name: productivity
+version: 1
+description: "Works with Gmail, Calendar and Drive."
+when_to_use: "The user's email, calendar, meetings or Google Drive files."
+model: claude-opus-5-5
+effort: low
+tools: [gmail_search, gmail_read, gmail_create_draft, gmail_send, calendar_list, calendar_create, calendar_update, calendar_delete, drive_search, drive_read]
+connections: [google]
+cards: [items]
+max_tool_calls: 12
+enabled: true

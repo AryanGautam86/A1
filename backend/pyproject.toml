@@ -1,0 +1,43 @@
+[project]
+name = "a1-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "anthropic",
+  "asyncpg",
+  "cryptography",
+  "duckdb",
+  "fastapi",
+  "fastembed",
+  "httpx",
+  "jsonschema",
+  "mcp>=2.4,<3",
+  "numpy",
+  "openpyxl",
+  "pydantic-settings",
+  "pypdf",
+  "python-dotenv",
+  "pyyaml",
+  "sherpa-onnx",
+  "uvicorn[standard]",
+  # Opening apps, media and volume on this computer (app/devices/this_computer.py).
+  "psutil; sys_platform == 'win32'",
+  "pycaw; sys_platform == 'win32'",
+  "winrt-runtime; sys_platform == 'win32'",
+  "winrt-Windows.Foundation; sys_platform == 'win32'",
+  "winrt-Windows.Foundation.Collections; sys_platform == 'win32'",
+  "winrt-Windows.Media.Control; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

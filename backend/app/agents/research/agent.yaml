@@ -1,0 +1,11 @@
+name: research
+version: 1
+description: "Searches the web and answers with sources."
+when_to_use: "Questions needing current or outside information."
+model: claude-opus-5-5
+effort: low
+tools: [web_search]  # run by the AI provider, which also opens the pages
+connections: []
+cards: [sources]
+max_tool_calls: 12
+enabled: true

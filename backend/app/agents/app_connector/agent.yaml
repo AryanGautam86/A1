@@ -1,0 +1,11 @@
+name: app_connector
+version: 1
+description: "Uses Figma and other apps that offer an API or MCP server."
+when_to_use: "Figma links, designs and comments, and the connected apps listed here."
+model: claude-opus-5-5
+effort: low
+tools: [figma_read_file, figma_export_image, figma_read_comments, figma_post_comment]
+connections: [figma, mcp]  # one of them is enough
+cards: [items, image]
+max_tool_calls: 12
+enabled: true

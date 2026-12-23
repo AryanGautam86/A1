@@ -1,0 +1,11 @@
+name: maps
+version: 1
+description: "Finds places, plans routes and estimates travel time."
+when_to_use: "Anything about places, directions, distance or \"near me\"."
+model: claude-opus-5-5
+effort: low
+tools: [places_search, compute_route, save_place]
+connections: []
+cards: [map]
+max_tool_calls: 6
+enabled: true

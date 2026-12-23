@@ -1,0 +1,13 @@
+# Render: a free web service, built from the Dockerfile.
+# The secrets are set in Render > the service > Environment, never in this file.
+services:
+  - type: web
+    name: a1
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

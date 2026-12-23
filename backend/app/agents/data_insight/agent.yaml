@@ -1,0 +1,11 @@
+name: data_insight
+version: 1
+description: "Analyses uploaded CSV, Excel and PDF files and makes charts."
+when_to_use: "Any question about the uploaded files: totals, trends, comparisons, charts, or what a PDF says."
+model: claude-opus-5-5
+effort: low
+tools: [read_dataset_profile, run_readonly_sql, search_documents, build_chart]
+connections: []
+cards: [chart, table]
+max_tool_calls: 12
+enabled: true

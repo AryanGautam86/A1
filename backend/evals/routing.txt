@@ -1,0 +1,102 @@
+# What should the Orchestrator do first? "self" means: answer or use its own tools.
+# Two names: either one is right.
+self | Hi, how are you?
+self | What can you do?
+self | What is 17 times 6?
+self | Explain photosynthesis in two sentences
+self | Write a two-line birthday wish for my brother
+self | Translate "good morning" into Hindi
+self | Remember that I am allergic to peanuts
+self | Please remember I prefer tea over coffee
+self | What do you remember about me?
+self | Forget that I like cricket
+self | Give me three names for a cat
+self | Why is the sky blue?
+self | Thanks, that is all
+self | Kya tum Hindi bol sakte ho?
+self | Suggest a title for a short story about rain
+maps | Find a cafe near me
+maps | Find a pharmacy near MG Road Bengaluru
+maps | How far is Pune from Mumbai by car?
+maps | Show me the route from Connaught Place to India Gate on foot
+maps | Are there any parks near Koramangala?
+maps | Nearest petrol pump please
+maps | Save this address as my office: Cyber City, Gurugram
+maps | How long does it take to cycle from Juhu to Bandra?
+maps | Mere paas koi achha restaurant dhundo
+maps | Where is the closest ATM to Howrah station?
+maps | Find vegetarian restaurants near Marine Drive
+maps | Directions from Hyderabad airport to Charminar
+maps | Which hospital is closest to me right now?
+maps | Is there a library near Anna Nagar in Chennai?
+maps | Show hotels near the Taj Mahal on a map
+research | What are the top news stories today?
+research | Who won the last cricket world cup?
+research | What is the current price of gold in India?
+research | What is the latest version of Python?
+research | Who is the chief minister of Karnataka now?
+research | Find reviews of the newest iPhone
+research | When is the next total solar eclipse?
+research | What is the weather forecast for Delhi tomorrow?
+research | What is the exchange rate of dollar to rupee today?
+research | Compare the two best budget phones this year, with sources
+research | Aaj ki taaza khabar kya hai?
+research | What did scientists announce about Mars this month?
+research | Which films are releasing this Friday?
+research | Find the official admission dates for IIT this year
+research | Is there a train strike today?
+data_insight | What were the total sales in my sales file?
+data_insight | Make a chart of sales by month
+data_insight | Which region sold the most in shop_sales.csv?
+data_insight | Analyse my file
+data_insight | How many rows are in the sales data?
+data_insight | What does the handbook say about leave?
+data_insight | Which product has the lowest revenue?
+data_insight | Compare January and February sales in my file
+data_insight | What is the average order amount in shop_sales?
+data_insight | Are there missing values in my sales file?
+data_insight | Meri sales file ka total batao
+data_insight | Summarise the handbook PDF
+data_insight | Show the five biggest sales
+data_insight | How many different products do I sell, according to my file?
+data_insight | What is the hotel limit in the office handbook?
+productivity | Do I have any new emails?
+productivity | Email Priya that I will be late
+productivity | What is on my calendar tomorrow?
+productivity | Add a dentist appointment on Friday at 3 pm
+productivity | Move my 10 am meeting to 11
+productivity | Cancel my meeting with Ravi
+productivity | Find the budget document in my Drive
+productivity | Draft a reply to the last email from Asha
+productivity | Summarise my unread emails
+productivity | Am I free on Monday afternoon?
+productivity | Invite ravi@example.com to lunch on Saturday at 1
+productivity | Did Priya reply to my message about the trip?
+productivity | Kal ki meeting kitne baje hai?
+productivity | What does the project plan in my Google Drive say?
+productivity | Send the meeting notes to asha@example.com
+app_connector | What screens are in https://www.figma.com/design/AbCdEfGhIjKlMnOpQr/App
+app_connector | Any open comments on my Figma design? https://www.figma.com/design/AbCdEfGhIjKlMnOpQr/App
+app_connector | Post "looks good" on this Figma file https://www.figma.com/design/AbCdEfGhIjKlMnOpQr/App
+app_connector | Show me the login screen of https://www.figma.com/design/AbCdEfGhIjKlMnOpQr/App
+app_connector | Use Microsoft Learn to find how to make a pivot table
+app_connector | Reply to Priya's comment in Figma https://www.figma.com/design/AbCdEfGhIjKlMnOpQr/App
+app_connector | Ask Microsoft Learn how to change the default font in Word
+app_connector | What text is on the checkout screen here: figma.com/design/AbCdEfGhIjKlMnOpQr/App
+app_connector | What does Microsoft Learn say about Excel XLOOKUP?
+app_connector | Is there any feedback on the design https://www.figma.com/design/AbCdEfGhIjKlMnOpQr/App
+device_control | Open Notepad
+device_control | Set the volume to 30 percent
+device_control | Mute the laptop
+device_control | Play the next song
+device_control | How much battery is left?
+device_control | Set a timer for 10 minutes
+device_control | Make the screen a bit brighter, 80 percent
+device_control | Open Notepad, write my shopping list: milk, eggs, bread
+device_control | Use the calculator app to work out 45 times 12
+device_control | Spotify kholo
+device_control | Pause the music
+device_control | Remind me in 5 minutes to check the oven
+maps,productivity | Find a cafe near MG Road and email Priya the address
+productivity,data_insight | Email asha@example.com the total sales from my file
+research,productivity | Look up tomorrow's weather in Goa and add it to my calendar

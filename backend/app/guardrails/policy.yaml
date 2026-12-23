@@ -1,0 +1,62 @@
+# Risk level for every tool (FRD section 5.5). A tool missing here will not load.
+#   0 read     runs automatically
+#   1 low      runs and shows a notice
+#   2 medium   needs approval by click or voice
+#   3 high     needs approval on screen
+#   4 blocked  never runs
+#
+# Levels are minimums. A tool can ask for more: calendar_create and calendar_update
+# become 3 when the event has guests.
+tools:
+  delegate_to_agent: 0
+  show_photo: 0
+  list_memories: 0
+  places_search: 0
+  compute_route: 0
+  web_search: 0
+  read_dataset_profile: 0
+  run_readonly_sql: 0
+  search_documents: 0
+  build_chart: 0
+  gmail_search: 0
+  gmail_read: 0
+  calendar_list: 0
+  drive_search: 0
+  drive_read: 0
+  figma_read_file: 0
+  figma_export_image: 0
+  figma_read_comments: 0
+  get_battery: 0
+  save_place: 1
+  gmail_create_draft: 1
+  open_app: 1
+  open_website: 1
+  play_on_youtube: 1
+  open_settings: 1
+  open_folder: 1
+  set_volume: 1
+  change_system_setting: 1  # brightness, never below 5%
+  set_timer: 1
+  call_whatsapp: 1  # the user asked for the call; after reading outside text it asks first
+  end_whatsapp_call: 1
+  send_whatsapp: 3  # a message to another person: a click, never only a voice
+  write_in_notepad: 1  # a new file only, never an existing one
+  timers_left: 0
+  cancel_timer: 1
+  media_control: 1
+  memory_save: 1
+  memory_replace: 1
+  calendar_create: 2
+  calendar_update: 2
+  figma_post_comment: 2
+  memory_forget: 2
+  gmail_send: 3
+  calendar_delete: 3
+  start_control_session: 3
+  read_screen: 0
+  screen_action: 1
+  screen_commit_action: 3
+
+# These run only inside a control session approved at level 3 (FRD DS-4). So they do
+# not ask again after reading the screen. The laptop refuses risky buttons itself.
+session_tools: [read_screen, screen_action, screen_commit_action]

@@ -1,0 +1,11 @@
+name: memory
+version: 1
+description: "Saves useful facts after a chat and replaces outdated ones."
+when_to_use: "Runs in the background. Never delegated to."
+model: claude-haiku-5-5
+effort: low
+tools: [memory_save, memory_replace]
+connections: []
+cards: []
+max_tool_calls: 12
+enabled: true
