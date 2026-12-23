@@ -1,7 +1,9 @@
 """Keeps uploaded files.
 
-The original and its tables stay in data/files on this computer. Supabase holds
-the list of files, the column summaries and, for PDFs, the text used for search.
+The original and its tables are kept in Supabase Storage when it is set up (see
+app/files/cloud.py), with a quick copy in data/files; otherwise only in data/files.
+The database holds the list of files, the column summaries and, for PDFs, the text
+used for search.
 """
 
 import asyncio
@@ -14,6 +16,7 @@ from uuid import UUID, uuid4
 import asyncpg
 
 from app.config import BACKEND_DIR
+from app.files.cloud import Cloud
 from app.files.load import FileError, build_tables, read_pdf, split_pages
 from app.files.query import Result, run_select
 from app.memory.embed import Embedder
@@ -44,9 +47,11 @@ class FileStore:
     """The files of one person. The list is kept in memory and read without waiting."""
 
     def __init__(
-        self, pool: asyncpg.Pool, user_id: UUID, embedder: Embedder, folder: Path = FILES_DIR
+        self, pool: asyncpg.Pool, user_id: UUID, embedder: Embedder, folder: Path = FILES_DIR,
+        cloud: Cloud | None = None,
     ):
         self.pool = pool
+        self.cloud = cloud
         self.user_id = user_id
         self.embedder = embedder
         self.folder = folder
@@ -61,6 +66,40 @@ class FileStore:
             self.user_id,
         )
         self.files = [self._file(row) for row in rows]
+        if self.cloud:
+            # Files from before Storage was set up, still only on this disk.
+            self._backfill = asyncio.create_task(self._keep_local_files())
+
+    def _names(self, file_id, kind: str) -> list[str]:
+        return [f"{self.user_id}/{file_id}.{kind}", f"{self.user_id}/{file_id}.duckdb"]
+
+    async def _keep(self, file_id, kind: str) -> None:
+        """Puts the original and its tables into Storage."""
+        for name in self._names(file_id, kind):
+            path = self.folder / name.split("/", 1)[1]
+            if path.is_file():
+                await self.cloud.put(name, path)
+
+    async def _keep_local_files(self) -> None:
+        try:
+            stored = await self.cloud.names(str(self.user_id))
+            for file in self.files:
+                kind = file["name"].rsplit(".", 1)[-1].lower()
+                original = self.folder / f"{file['id']}.{kind}"
+                if original.is_file() and self._names(file["id"], kind)[0] not in stored:
+                    await self._keep(file["id"], kind)
+        except Exception as error:
+            log.error("Could not copy older files to Supabase Storage: %s", type(error).__name__)
+
+    async def _local(self, file_id: str, suffix: str) -> Path:
+        """The quick copy on this disk, fetched back from Storage if it is missing."""
+        path = self.folder / f"{file_id}.{suffix}"
+        if not path.is_file() and self.cloud:
+            try:
+                await self.cloud.get(f"{self.user_id}/{file_id}.{suffix}", path)
+            except Exception as error:
+                log.error("Could not fetch a file from Supabase Storage: %s", type(error).__name__)
+        return path
 
     @staticmethod
     def _file(row: asyncpg.Record) -> dict:
@@ -102,12 +141,23 @@ class FileStore:
                     profile = {"type": "table", "tables": tables}
                 vectors = await self.embedder.embed_many([text for _, text in pieces])
                 upload.replace(original)
+                if self.cloud:
+                    try:
+                        await self._keep(file_id, kind)
+                    except Exception as error:
+                        log.error("Supabase Storage did not keep a file: %s", type(error).__name__)
+                        raise FileError("The file could not be stored. Please try again.") from error
                 row = await self._save(
                     file_id, name, kind, size, sha256, original, profile, pieces, vectors
                 )
             except BaseException:
                 original.unlink(missing_ok=True)
                 database.unlink(missing_ok=True)
+                if self.cloud:
+                    try:
+                        await self.cloud.delete(self._names(file_id, kind))
+                    except Exception:
+                        pass
                 raise
             file = self._file(row)
             self.files.insert(0, file)
@@ -142,7 +192,13 @@ class FileStore:
             "SELECT count(*) FROM gone",
             file_id, self.user_id,
         )
+        kinds = {f["name"].rsplit(".", 1)[-1].lower() for f in self.files if f["id"] == str(file_id)}
         self.files = [f for f in self.files if f["id"] != str(file_id)]
+        if self.cloud and gone:
+            try:
+                await self.cloud.delete([n for kind in kinds for n in self._names(file_id, kind)])
+            except Exception as error:
+                log.error("A deleted file is still in Supabase Storage: %s", type(error).__name__)
         for path in self.folder.glob(f"{file_id}.*"):
             try:
                 path.unlink()
@@ -171,10 +227,8 @@ class FileStore:
         return lines
 
     async def query(self, sql: str, limit: int) -> Result:
-        tables = {
-            t["name"]: self.folder / f"{f['id']}.duckdb"
-            for f in self.files for t in f.get("tables", [])
-        }
+        paths = {f["id"]: await self._local(f["id"], "duckdb") for f in self.files if f.get("tables")}
+        tables = {t["name"]: paths[f["id"]] for f in self.files for t in f.get("tables", [])}
         return await asyncio.to_thread(run_select, sql, tables, limit)
 
     async def search(self, query: str, file: dict | None, limit: int = 6) -> list[dict]:

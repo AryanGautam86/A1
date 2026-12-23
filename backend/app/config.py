@@ -43,6 +43,11 @@ class Settings(BaseSettings):
         "http://localhost:8000", "http://127.0.0.1:8000",
         "http://localhost:5173", "http://127.0.0.1:5173",  # npm run dev
     ]
+    # Supabase Storage for uploaded files, so that they survive a restart of the server.
+    # The address is found from DATABASE_URL if it is not set. The key: Supabase > Project
+    # Settings > API Keys > secret key (or the legacy service_role key). Never share it.
+    supabase_url: str | None = None
+    supabase_service_key: SecretStr | None = None
     # For a server with little memory, such as Render's free plan (512 MB): no memory search
     # model (about 240 MB); memories and files are then found by their words.
     small_server: bool = False

@@ -36,6 +36,7 @@ from app.memory.embed import Embedder
 from app.memory.store import MemoryStore
 from app.tools.base import ConnectError, Services
 from app.tools.gateway import Gateway
+from app.files.cloud import Cloud
 
 log = logging.getLogger("uvicorn.error")
 
@@ -66,6 +67,7 @@ class Homes:
     ):
         self.pool, self.settings, self.llm, self.web = pool, settings, llm, web
         self.embedder = Embedder()
+        self.cloud = Cloud.from_settings(web, settings)
         self.maps = OpenStreetMap(web)
         self.computer = this_computer()
         key = settings.youtube_api_key
@@ -99,7 +101,7 @@ class Homes:
             return home
         store, actions = ConversationStore(pool, user_id), ActionStore(pool, user_id)
         memories = MemoryStore(pool, user_id, self.embedder)
-        jobs, files = JobStore(pool, user_id), FileStore(pool, user_id, self.embedder)
+        jobs, files = JobStore(pool, user_id), FileStore(pool, user_id, self.embedder, cloud=self.cloud)
         google = GoogleAccount(pool, user_id, self.web, settings)
         figma = FigmaAccount(pool, user_id, self.web, FIGMA_FOLDER / str(user_id))
         laptop = Laptop(pool, user_id)

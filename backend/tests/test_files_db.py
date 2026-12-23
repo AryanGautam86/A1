@@ -87,6 +87,55 @@ def test_add_search_reload_and_delete(tmp_path):
     with_world(test)
 
 
+class FakeCloud:
+    """Supabase Storage, kept in a dict."""
+
+    def __init__(self):
+        self.kept: dict[str, bytes] = {}
+
+    async def put(self, name, path):
+        self.kept[name] = path.read_bytes()
+
+    async def get(self, name, path):
+        if name not in self.kept:
+            return False
+        path.write_bytes(self.kept[name])
+        return True
+
+    async def names(self, folder):
+        return {n for n in self.kept if n.startswith(f"{folder}/")}
+
+    async def delete(self, names):
+        for name in names:
+            self.kept.pop(name, None)
+
+
+def test_files_survive_a_new_server_with_storage(tmp_path):
+    async def test(world):
+        cloud, user = FakeCloud(), world.store.user_id
+        first = FileStore(world.pool, user, Vectors(), tmp_path / "first", cloud=cloud)
+        await first.load()
+        sales = await add(first, "Sales.csv", b"city,amount\nPune,10\nGoa,5\n")
+        assert set(cloud.kept) == {f"{user}/{sales['id']}.csv", f"{user}/{sales['id']}.duckdb"}
+
+        # A restart on Render: an empty disk. The table comes back from Storage.
+        fresh = FileStore(world.pool, user, Vectors(), tmp_path / "fresh", cloud=cloud)
+        await fresh.load()
+        assert (await fresh.query("SELECT sum(amount) FROM sales", 5)).rows == [[15]]
+
+        # Files from before Storage are copied there when A1 starts.
+        cloud.kept.clear()
+        later = FileStore(world.pool, user, Vectors(), tmp_path / "first", cloud=cloud)
+        await later.load()
+        await later._backfill
+        assert len(cloud.kept) == 2
+
+        assert await later.delete(UUID(sales["id"]))
+        assert cloud.kept == {}
+
+    with_world(test)
+
+
 def test_question_goes_to_the_specialist_and_files_count_as_untrusted(tmp_path):
     async def test(world):
         files = FileStore(world.pool, world.store.user_id, Vectors(), tmp_path)
