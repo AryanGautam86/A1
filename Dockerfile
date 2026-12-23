@@ -14,4 +14,6 @@ COPY backend/ backend/
 RUN pip install ./backend
 COPY --from=page /a1/frontend/dist frontend/dist
 RUN mkdir -p data
+# The listening model of voice mode, downloaded once here, where it is fast.
+RUN python backend/scripts/get_models.py
 CMD ["python", "backend/scripts/serve.py"]
