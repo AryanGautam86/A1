@@ -65,7 +65,10 @@ async def lifespan(app: FastAPI):
             return False
         state.homes = Homes(state.pool, settings, state.llm, groq, web)
         state.logins = Accounts(state.pool, settings)
-        background.append(asyncio.create_task(state.homes.embedder.load()))
+        if settings.small_server:
+            state.homes.embedder.skip()
+        else:
+            background.append(asyncio.create_task(state.homes.embedder.load()))
         return True
 
     async def keep_trying() -> None:

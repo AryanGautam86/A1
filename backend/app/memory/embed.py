@@ -28,6 +28,10 @@ class Embedder:
         self._model = None
         self._loaded = asyncio.Event()
 
+    def skip(self) -> None:
+        """No model on a small server: search uses words only, without waiting."""
+        self._loaded.set()
+
     async def load(self) -> None:
         try:
             self._model = await asyncio.to_thread(self._load)

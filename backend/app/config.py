@@ -43,6 +43,9 @@ class Settings(BaseSettings):
         "http://localhost:8000", "http://127.0.0.1:8000",
         "http://localhost:5173", "http://127.0.0.1:5173",  # npm run dev
     ]
+    # For a server with little memory, such as Render's free plan (512 MB): no memory search
+    # model (about 240 MB); memories and files are then found by their words.
+    small_server: bool = False
     # The address when A1 runs on a server, such as a1.onrender.com (Render sets it by itself).
     # Then A1 also accepts https://<that address>, and its cookies go only over https.
     public_host: str | None = Field(None, validation_alias=AliasChoices("public_host", "render_external_hostname"))

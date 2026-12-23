@@ -11,3 +11,5 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+      - key: SMALL_SERVER
+        value: "1"
