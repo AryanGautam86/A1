@@ -2,6 +2,8 @@
 
 A multi-agent voice and chat assistant. Plan and requirements: [docs/FRD.md](docs/FRD.md)
 
+**Try it live:** https://a1-vcej.onrender.com (free server: the first visit after a quiet spell can take about a minute)
+
 **How to use A1:** [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md)
 
 ## Set up (Windows PowerShell)
