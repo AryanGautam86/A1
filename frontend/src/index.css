@@ -1089,3 +1089,7 @@ i.avatar.large { width: 2.75rem; height: 2.75rem; font-size: 1rem; }
 .corner-problem { position: absolute; top: 100%; left: 0; width: max-content; max-width: 80vw; margin-top: 0.4rem; }
 .picture-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .picture-row input { flex: 0 1 12rem; }
+
+/* The admin panel, on its own page without the sidebar. */
+.admin-alone header { display: flex; align-items: center; gap: 1rem; }
+.admin-alone .back { padding: 0.4rem 0.9rem; }

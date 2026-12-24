@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import AdminPage from './features/admin/AdminPage'
 import NormalMode from './features/chat/NormalMode'
 import ChoosePage from './features/login/ChoosePage'
 import FirstPage from './features/login/FirstPage'
@@ -8,7 +9,7 @@ import { watchIdle } from './lib/idle'
 import { setMe, useMe } from './lib/me'
 import { go, goHome, isLoginStep, markLoginStep, replace, useRoute } from './lib/route'
 
-const IN_NORMAL_MODE = /^#\/(chat|private|files|memory|rag|connections|overview|admin)(\/|$)/
+const IN_NORMAL_MODE = /^#\/(chat|private|files|memory|rag|connections|overview)(\/|$)/
 
 // Written when you log out, so that A1 also closes in other tabs.
 const LOGGED_OUT = 'a1.logged-out'
@@ -127,6 +128,22 @@ function Home({ name, email, isAdmin, onLogOut }: HomeProps) {
       <main>
         <VoiceMode isPrivate={hash.endsWith('private')} onLeave={() => go(lastChat.current)} onLogOut={onLogOut} />
       </main>
+    )
+  }
+  // The admin panel is a page of its own, opened from the account corner.
+  if (hash === '#/admin' && isAdmin) {
+    return (
+      <div className="normal admin-alone">
+        <main>
+          <header>
+            <button type="button" className="back" data-track="admin:back" onClick={() => go('#/home')}>
+              ← Back
+            </button>
+            <h1>Admin panel</h1>
+          </header>
+          <div className="page"><AdminPage /></div>
+        </main>
+      </div>
     )
   }
   if (!IN_NORMAL_MODE.test(hash)) {

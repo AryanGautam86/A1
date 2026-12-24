@@ -5,7 +5,6 @@ import ConnectionsPage from '../connections/ConnectionsPage'
 import FilesPage from '../files/FilesPage'
 import MemoryPage from '../memory/MemoryPage'
 import RagPage from '../rag/RagPage'
-import AdminPage from '../admin/AdminPage'
 import { go, replace, useRoute } from '../../lib/route'
 import Chat from './Chat'
 import { PAGES, type Page } from './pages'
@@ -132,7 +131,6 @@ export default function NormalMode({ name, email, isAdmin, onLogOut, onVoiceMode
         </div>
         {page === 'files' && <FilesPage />}
         {page === 'memory' && <MemoryPage />}
-        {page === 'admin' && isAdmin && <AdminPage />}
         {page === 'rag' && (
           <RagPage
             name={name} muted={!readAloud} chatId={chatId} routeKey={key}
