@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AdminIcon } from '../../Icons'
 import { useMe } from '../../lib/me'
 import { go } from '../../lib/route'
 import Popup from '../../Popup'
@@ -45,6 +46,11 @@ export default function AccountCorner({ onLogOut }: Props) {
               <button type="button" data-track="corner:profile" onClick={pick(() => setSettings('account'))}>
                 {PERSON}Profile settings
               </button>
+              {me.is_admin === true && (
+                <button type="button" data-track="corner:admin" onClick={pick(() => go('#/admin'))}>
+                  <span className="menu-icon"><AdminIcon /></span>Admin panel
+                </button>
+              )}
               <hr />
               <button type="button" data-track="corner:log-out" onClick={pick(leave)}>{EXIT}Log out</button>
             </>
