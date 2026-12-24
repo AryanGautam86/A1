@@ -25,3 +25,7 @@ dist/
 
 # Logs written by the laptop program
 @AutomationLog.txt
+
+# The built laptop program (companions/windows/build.cmd)
+companions/windows/dist/
+companions/windows/build/

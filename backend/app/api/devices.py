@@ -3,9 +3,12 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, StringConstraints
 
 from app.api.security import require_allowed_origin
+from app.config import get_settings
+from app.files.cloud import project_url
 from app.devices.laptop import Laptop
 from app.tools.base import ConnectError
 
@@ -25,6 +28,15 @@ protected = [Depends(require_allowed_origin)]
 class Pairing(BaseModel):
     code: Annotated[str, StringConstraints(pattern=r"^\d{8}$")]
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+@router.get("/download")
+async def download() -> RedirectResponse:
+    """The laptop program for Windows, put on Storage by scripts/publish_laptop_program.py."""
+    url = project_url(get_settings())
+    if url is None:
+        raise HTTPException(404, "The laptop program is not available here.")
+    return RedirectResponse(f"{url}/storage/v1/object/public/a1-downloads/A1-laptop.exe", 302)
 
 
 @router.post("/code", dependencies=protected)

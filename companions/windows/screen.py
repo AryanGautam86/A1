@@ -145,9 +145,10 @@ def _is_classic_button(control: auto.Control) -> bool:
 def set_time_limits() -> None:
     """So that a frozen app cannot freeze A1 for long. Windows waits 20 seconds by default."""
     import comtypes.client
-    from comtypes.gen import UIAutomationClient as client
 
     try:
+        # GetModule also works in the downloaded program, where comtypes.gen cannot be imported.
+        client = comtypes.client.GetModule("UIAutomationCore.dll")
         library = auto.uiautomation._AutomationClient.instance()
         newer = comtypes.client.CreateObject(
             "{e22ad333-b25f-460c-83d0-0581107395c9}", interface=client.IUIAutomation2

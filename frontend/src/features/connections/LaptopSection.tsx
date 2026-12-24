@@ -33,7 +33,7 @@ export default function LaptopSection({ laptop, onChange, onError }: Props) {
         {!laptop.linked && 'Not linked'}
         {laptop.linked && laptop.online && <>Connected: <strong>{laptop.name}</strong></>}
         {laptop.linked && !laptop.online &&
-          'Linked, but the laptop program is not open. Open companions\\windows\\start.cmd.'}
+          'Linked, but the laptop program is not open. Open A1 laptop on that computer.'}
       </p>
       {laptop.linked && laptop.online && laptop.apps.length === 0 && (
         <p>No apps are allowed yet. Choose them in the A1 laptop control window.</p>
@@ -42,7 +42,12 @@ export default function LaptopSection({ laptop, onChange, onError }: Props) {
       {open.length > 0 && <p>A1 may only open: {open.join(', ')}</p>}
       {code && !laptop.online && (
         <ol className="plain">
-          <li>Open the folder companions\windows and double-click start.cmd.</li>
+          <li>
+            On the Windows laptop, <a href="/api/devices/download" download>download A1 laptop</a> and open
+            it. If Windows says it protected your PC, click More info, then Run anyway. (With A1's code
+            folder, you can open companions\windows\start.cmd instead.)
+          </li>
+          <li>Check that A1's address there is <strong>{location.host}</strong>.</li>
           <li>Type this code there: <strong className="code">{code.slice(0, 4)} {code.slice(4)}</strong></li>
           <li>Choose which apps A1 may use.</li>
         </ol>

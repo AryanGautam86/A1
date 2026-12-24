@@ -12,7 +12,7 @@ from tkinter import ttk
 
 from agent import Agent
 from apps import App, installed
-from link import Link, Settings, pair
+from link import Link, Settings, address, pair
 from session import Refused
 
 BACK, SOFT, INK, DIM = "#14171c", "#1f242d", "#e8eaee", "#a5adba"
@@ -63,6 +63,11 @@ class Window:
         self.state = self._label("", 13)
         self.session_text = self._label("", 10, DIM)
         self.linking = tk.Frame(root, bg=BACK)
+        self._label("A1's address:", 10, DIM, self.linking)
+        self.server = tk.Entry(self.linking, font=("Segoe UI", 11), bg=SOFT, fg=INK, insertbackground=INK,
+                               relief="flat")
+        self.server.insert(0, self.settings.server)
+        self.server.pack(fill="x", pady=(2, 8), ipady=3)
         self._label("In A1, open Connections, choose Link this laptop, and type the code here:", 10, DIM,
                     self.linking)
         row = tk.Frame(self.linking, bg=BACK)
@@ -153,12 +158,20 @@ class Window:
 
     def pair(self) -> None:
         code = "".join(c for c in self.code.get() if c.isdigit())
+        try:
+            server = address(self.server.get())
+        except ValueError:
+            self.message.configure(text="Type A1's address, for example a1-vcej.onrender.com.")
+            return
         self.code.delete(0, "end")
-        self.message.configure(text="")
+        self.message.configure(text="Linking… (a sleeping A1 can take a minute)")
 
         def work() -> None:
             try:
-                self.settings.token = pair(code)
+                token = pair(code, server)
+                self.settings.server = server
+                self.settings.token = token
+                self.inbox.put(lambda: self.message.configure(text=""))
                 self.link.wake()
             except Refused as error:
                 text = str(error)

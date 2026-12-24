@@ -116,7 +116,7 @@ Websites open in a new window of your default browser (Edge, Chrome, Brave, Viva
 
 Optional: with a free YouTube key, A1 picks the video through YouTube itself. Put it in `backend/.env` as `YOUTUBE_API_KEY=...` (Google Cloud: enable **YouTube Data API v3**, then **Credentials**, **Create credentials**, **API key**).
 
-**WhatsApp messages** need the WhatsApp app on this computer, signed in.
+**WhatsApp messages** need the WhatsApp app, signed in, on the computer where A1 runs or on your linked laptop (section 7).
 1. A1 opens the chat with exactly that name (or that number) and **types the message there**. It is not sent yet.
 2. Then A1 shows a final confirmation card with the chat and the exact message. Check it, also in WhatsApp.
 3. **Approve** sends it. **Reject** leaves it unsent in WhatsApp's box. **Edit** types the new text instead.
@@ -135,10 +135,17 @@ Typing and calling take 15 to 40 seconds. Do not use WhatsApp during that time.
 
 It is needed for clicking and typing inside apps, and for opening things or changing the sound from another device. Opening things, media, volume, brightness, timers and the battery on the computer where A1 runs work without it.
 
-1. Once: in the A1 folder, run
-   `backend\.venv\Scripts\python -m pip install -r companions\windows\requirements.txt`
-2. Start A1, then double-click `companions\windows\start.cmd`. Keep its window open (you can minimise it).
-3. In A1, open **Connections**, choose **Link this laptop**, and type the code in the laptop window.
+**On any Windows laptop (also a friend's, with A1 on the internet):**
+1. In A1, open **Connections** and choose **Link this laptop**.
+2. Click **download A1 laptop** and open the file. Windows may say "Windows protected your PC", because the program is new and not signed: click **More info**, then **Run anyway**.
+3. Check A1's address in its window (for example `a1-vcej.onrender.com`), type the code from A1's page, and click **Link**.
+4. Keep its window open (you can minimise it). For WhatsApp, the WhatsApp app must be on that laptop and signed in.
+
+Each person links their own laptop to their own account. A1 then sends that person's WhatsApp messages and calls from their laptop only.
+
+**With A1's code folder:** once run `backend\.venv\Scripts\python -m pip install -r companions\windows\requirements.txt`, then double-click `companions\windows\start.cmd` instead of the download. It links to the A1 on this computer.
+
+If something goes wrong, the laptop program writes the errors to `%LOCALAPPDATA%\A1\companion-errors.txt`.
 
 After an update of A1, close the laptop program and start it again, so that it knows the new commands.
 
