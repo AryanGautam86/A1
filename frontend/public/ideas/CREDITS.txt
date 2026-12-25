@@ -1,5 +1,33 @@
 Photos from Wikimedia Commons:
-eiffel.jpg  "Tour Eiffel Wikimedia Commons.jpg" by Benh LIEU SONG, public domain.
-            https://commons.wikimedia.org/wiki/File:Tour_Eiffel_Wikimedia_Commons.jpg
-taj.jpg     "Taj Mahal (Edited).jpeg" by Yann (edited), CC BY-SA 4.0.
-            https://commons.wikimedia.org/wiki/File:Taj_Mahal_(Edited).jpeg
+eiffel.jpg     "Tour Eiffel Wikimedia Commons.jpg" by Benh LIEU SONG, public domain.
+               https://commons.wikimedia.org/wiki/File:Tour_Eiffel_Wikimedia_Commons.jpg
+taj.jpg        "Taj Mahal (Edited).jpeg" by Yann (edited), CC BY-SA 4.0.
+               https://commons.wikimedia.org/wiki/File:Taj_Mahal_(Edited).jpeg
+liberty.jpg    "Front view of Statue of Liberty (cropped).jpg" by AskALotl, CC0.
+               https://commons.wikimedia.org/wiki/File:Front_view_of_Statue_of_Liberty_(cropped).jpg
+wall.jpg       "The Great Wall of China at Jinshanling-edit.jpg" by Severin.stalder, CC BY-SA 3.0.
+               https://commons.wikimedia.org/wiki/File:The_Great_Wall_of_China_at_Jinshanling-edit.jpg
+colosseum.jpg  "Colosseo 2020.jpg" by FeaturedPics, CC BY-SA 4.0.
+               https://commons.wikimedia.org/wiki/File:Colosseo_2020.jpg
+pisa.jpg       "Italy - Pisa - Leaning Tower.jpg" by Arne Müseler, CC BY-SA 3.0 de.
+               https://commons.wikimedia.org/wiki/File:Italy_-_Pisa_-_Leaning_Tower.jpg
+indiagate.jpg  "India Gate (All India War Memorial).jpg" by Quintin Soloviev, CC BY 4.0.
+               https://commons.wikimedia.org/wiki/File:India_Gate_(All_India_War_Memorial).jpg
+burj.jpg       "Burj Khalifa (16260269606).jpg" by Laika ac, CC BY-SA 2.0.
+               https://commons.wikimedia.org/wiki/File:Burj_Khalifa_(16260269606).jpg
+bigben.jpg     "Elizabeth Tower and the north front of the Palace of Westminster, London.jpg" by Christian David, CC BY-SA 4.0.
+               https://commons.wikimedia.org/wiki/File:Elizabeth_Tower_and_the_north_front_of_the_Palace_of_Westminster,_London.jpg
+opera.jpg      "Sydney opera house side view.jpg" by Mfield, Matthew Field, http://www.photography.mattfield.com, CC BY-SA 3.0.
+               https://commons.wikimedia.org/wiki/File:Sydney_opera_house_side_view.jpg
+christ.jpg     "Christ the Redeemer - Cristo Redentor.jpg" by Arne Müseler, CC BY-SA 3.0 de.
+               https://commons.wikimedia.org/wiki/File:Christ_the_Redeemer_-_Cristo_Redentor.jpg
+machu.jpg      "Machu Picchu, 2023 (012).jpg" by Draceane, CC BY-SA 4.0.
+               https://commons.wikimedia.org/wiki/File:Machu_Picchu,_2023_(012).jpg
+pyramids.jpg   "Pyramids of the Giza Necropolis.jpg" by KennyOMG, CC BY-SA 4.0.
+               https://commons.wikimedia.org/wiki/File:Pyramids_of_the_Giza_Necropolis.jpg
+golden.jpg     "The Golden Temple of Amrithsar 7.jpg" by Shagil Kannur, CC BY-SA 4.0.
+               https://commons.wikimedia.org/wiki/File:The_Golden_Temple_of_Amrithsar_7.jpg
+redfort.jpg    "Delhi fort.jpg" by PerSona77, CC BY-SA 3.0.
+               https://commons.wikimedia.org/wiki/File:Delhi_fort.jpg
+petra.jpg      "Al Deir Petra.JPG" by Azurfrog, CC BY-SA 3.0.
+               https://commons.wikimedia.org/wiki/File:Al_Deir_Petra.JPG
