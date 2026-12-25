@@ -53,6 +53,9 @@ export default function VoiceMode({ isPrivate, onLeave, onLogOut }: Props) {
     isShowing.current = result !== null
   }, [result])
 
+  // While A1 speaks or works, "stop" stops A1. Otherwise it is for the music.
+  const busy = useRef(false)
+
   // Set while A1 waits for the words of spoken feedback.
   const takingFeedback = useRef(false)
   const onLogOutRef = useRef(onLogOut)
@@ -119,7 +122,7 @@ export default function VoiceMode({ isPrivate, onLeave, onLogOut }: Props) {
         )
         return
       }
-      if (STOP.test(text)) stop()
+      if (STOP.test(text) && busy.current) stop()
       else if (isShowing.current && CLOSE.test(text) && !NOT_THE_PICTURE.test(text)) {
         speaker.stop()
         closeResult()
@@ -143,6 +146,9 @@ export default function VoiceMode({ isPrivate, onLeave, onLogOut }: Props) {
   useEffect(() => {
     expectAnswerRef.current = expectAnswer
   }, [expectAnswer])
+  useEffect(() => {
+    busy.current = talking || working
+  }, [talking, working])
   // Listening to A1 is using A1 too.
   useEffect(() => {
     if (talking) markActive()

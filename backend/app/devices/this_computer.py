@@ -113,7 +113,7 @@ class ThisComputer:
                 else self.whatsapp.send_to_name(args["name"], args["text"])
             ),
             "brightness": lambda: self.system.brightness(args.get("level"), args.get("change")),
-            "media": lambda: self.system.media(args["key"]),
+            "media": lambda: self.system.media(args["key"], args.get("what", "")[:200]),
             "volume": lambda: self.system.volume(args.get("level"), args.get("mute"), args.get("change")),
         }
         try:

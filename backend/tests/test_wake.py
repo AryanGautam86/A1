@@ -30,6 +30,8 @@ def test_does_not_wake_for_other_words(text):
     ("Oh one what is the time?", "what is the time?"),
     ("so it goes. A one, read my mail", "read my mail"), ("A1.", ""),
     ("मौसम कैसा है?", "मौसम कैसा है?"), ("play one song", "play one song"),
+    ("Evan!", ""), ("Even", ""), ("Ewan.", ""), ("Evan, pause the song.", "pause the song."),
+    ("Eventually it works", "Eventually it works"),
 ])
 def test_removes_the_name(said, request_):
     assert without_name(said) == request_
@@ -81,7 +83,8 @@ def test_other_speech_is_never_sent():
         [(1, False), (20, True), (1, False), (0.5, True), (1, False)], text="we had lunch"
     )
     assert types == [] and sent == []
-    assert len(reads) == 3  # not read again and again
+    # After the first two looks, only the last moments are read, about once a second.
+    assert len(reads) <= 22 and max(reads) <= 2.5
 
 
 def test_name_first_then_the_request():
@@ -111,3 +114,45 @@ def test_without_a_speech_service(monkeypatch):
     monkeypatch.setattr(main, "get_settings", lambda: empty)
     with TestClient(main.app) as client, client.websocket_connect("/api/voice/listen") as socket:
         assert socket.receive_json()["stop"] is True
+
+
+def music(words):
+    """A song that never stops: the speech detector hears sound all the time."""
+    events, sent = [], []
+    said = iter(words)
+
+    async def read(sound):
+        return next(said, "la la la")
+
+    async def understand(audio):
+        sent.append(len(audio) / 2 / RATE)
+        return "la la A1, next song"
+
+    async def send(event):
+        events.append(event)
+
+    async def main_():
+        listener = Listener(lambda window: True, read, understand, send)
+        await listener.feed(np.zeros(30 * RATE, np.float32))
+
+    asyncio.run(main_())
+    return [e["type"] for e in events], events, sent
+
+
+def test_hears_its_name_while_a_song_plays():
+    types, events, sent = music(["la la", "la la la", "oh baby", "la la", "baby A1 next song"])
+    assert types[:3] == ["wake", "understanding", "command"]
+    assert events[2]["text"] == "next song"
+    assert sent[0] < 8  # it did not wait 30 seconds for a silence
+
+
+def test_over_a_song_the_request_ends_when_its_words_stop():
+    words = ["la", "la la", "A1 search", "A1 search Kesariya", "A1 search Kesariya"]
+    types, _, sent = music(["la"] * 3 + words)
+    assert types[:3] == ["wake", "understanding", "command"]
+    assert sent[0] < 5
+
+
+def test_a_misheard_name_alone_is_not_a_request():
+    types, *_ = run([(0.5, False), (0.6, True), (1.5, False)], full="Evan!")
+    assert types == ["wake", "understanding", "wake"]

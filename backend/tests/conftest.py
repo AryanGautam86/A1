@@ -16,3 +16,17 @@ def logged_in(request, monkeypatch):
         await self.app(scope, receive, send)
 
     monkeypatch.setattr(RequireLogin, "__call__", let_in)
+
+
+@pytest.fixture(autouse=True)
+def no_real_windows(monkeypatch):
+    """Tests never find, bring forward or type into the windows on this computer."""
+    import sys
+
+    from app.devices.this_computer import COMPANION
+
+    if str(COMPANION) not in sys.path:
+        sys.path.append(str(COMPANION))
+    import system
+
+    monkeypatch.setattr(system, "_windows", lambda: [])

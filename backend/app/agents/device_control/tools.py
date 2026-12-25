@@ -3,13 +3,13 @@
 import html
 import re
 from typing import Annotated, Literal
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.devices.laptop import Laptop, NeedsApproval
 from app.guardrails.redact import HIDDEN, redact
-from app.tools.base import Prepared, Tool, ToolContext, ToolError, ToolOutput
+from app.tools.base import Prepared, Tool, ToolContext, ToolError, ToolOutput, UnclearResult
 
 
 def _no_secrets(text: str) -> str:
@@ -89,7 +89,10 @@ class Volume(Input):
 
 class Media(Input):
     key: Literal["pause", "play", "next", "previous", "play_pause", "stop"] = Field(
-        description="pause and play act on what is playing; next and previous change the song."
+        description=(
+            "pause and play act on what is playing; play also resumes a paused song (continue, "
+            "resume, unpause); stop pauses the music; next and previous change the song."
+        )
     )
     nothing_else: bool = NOTHING_ELSE
 
@@ -185,6 +188,15 @@ class Play(Input):
 
 
 async def play_on_youtube(value: Play, context: ToolContext) -> ToolOutput:
+    # The same song, paused in a tab, plays on there. A song shown on the open YouTube page is
+    # clicked there. Only then is it searched for.
+    for key in ("resume", "pick"):
+        try:
+            done = await _open(context, "media", key=key, what=value.what)
+        except (ToolError, UnclearResult):
+            done = ""  # an older laptop program cannot do this
+        if done:
+            return ToolOutput(done, spoken=done)
     try:
         await _open(context, "media", key="pause")  # never two songs at once
     except ToolError:
@@ -211,8 +223,17 @@ async def play_on_youtube(value: Play, context: ToolContext) -> ToolOutput:
     return ToolOutput(f"Playing on YouTube: {title}.", spoken=f"Playing {html.unescape(title)}.")
 
 
+_SEARCH_WORDS = ("search_query", "q", "k", "search")
+
+
 async def open_website(value: OpenWebsite, context: ToolContext) -> ToolOutput:
     url = web_address(value.address)
+    asked = parse_qs(urlsplit(url).query, keep_blank_values=True)
+    if any(key in asked and not "".join(asked[key]).strip() for key in _SEARCH_WORDS):
+        raise ToolError(
+            "The search words are missing from the address. Put in the words the user said, or ask "
+            "what to search for."
+        )
     computer, laptop = context.services.computer, context.services.laptop
     if (computer is not None and context.on_this_computer) or (laptop is not None and laptop.connected):
         text = await _open(context, "open_website", url=url)

@@ -76,7 +76,9 @@ def load_tool_risks(policy_file: Path = POLICY_FILE) -> dict[str, int]:
 
 
 def load_session_tools(policy_file: Path = POLICY_FILE) -> frozenset[str]:
-    return frozenset(yaml.safe_load(policy_file.read_text(encoding="utf-8"))["session_tools"])
+    """Tools that do not wait after reading outside text: inside a control session, and music."""
+    policy = yaml.safe_load(policy_file.read_text(encoding="utf-8"))
+    return frozenset(policy["session_tools"]) | frozenset(policy.get("music_tools", []))
 
 
 def load_agents(

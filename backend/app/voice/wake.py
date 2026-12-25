@@ -44,6 +44,11 @@ _GREETED = r"(?:hey|hay|ok|okay|here)[\s,.-]*(?:(?:ya|yeah|you|are)\b[\s,.-]*)*(
 STARTS = re.compile(rf"\W*(?:{_NAME}|{_GREETED})", re.I)
 # Used only after the name was heard here: the speech service can write "Oh one, ...".
 _MISHEARD = re.compile(r"\W*(?:(?:hey|ok|okay)\W+)?\w{1,3}[\s,.-]*(?:1|one)\b", re.I)
+# How the speech service often writes "A1" said alone. Used only after the name was heard here.
+_LIKE_NAME = re.compile(
+    r"\W*(?:(?:hey|ok|okay)\W+)?(?:evan|even|ewan|ewen|evon|avon|ivan|aven|eon|a van|एवन|ए वन)\b\W*",
+    re.I,
+)
 INSIDE = re.compile(r"\b(?:a|ay)[\s,.-]*(?:1|one)\b", re.I)
 
 
@@ -57,7 +62,10 @@ def without_name(text: str, called: bool = True) -> str:
     If the name was not just heard, the text can be an answer such as "1" or "the first one".
     """
     if called:
-        found = STARTS.match(text) or INSIDE.search(text[:60]) or _MISHEARD.match(text)
+        found = (
+            STARTS.match(text) or INSIDE.search(text[:60]) or _MISHEARD.match(text)
+            or _LIKE_NAME.match(text)
+        )
     else:
         found = re.match(r"\W*(?:(?:hey|ok|okay)\W+)?a[\s.-]?(?:1|one)\b", text, re.I)
     return (text[found.end():] if found else text).lstrip(" ,.!?;:-–—").strip()
@@ -167,6 +175,9 @@ class Listener:
     BEFORE = 0.4  # seconds kept from before the speech detector reacts
     CHECKS = (1.2, 2.0)  # seconds of speech after which the first words are read
     LOOK_BACK = 1.6  # while A1 talks, the name can come at any moment
+    EVERY = 1.0  # seconds between looks over music or a voice that goes on
+    LOUD_LONGEST = 4.0  # over music a request has no silence at its end
+    MUSIC = 10.0  # seconds after long sound in which a short pause does not end the song
     END = 0.9  # seconds of silence that end a request
     PATIENCE = 6.0  # seconds to wait for a request after the name
     LONGEST = 30.0
@@ -180,6 +191,7 @@ class Listener:
     ):
         self.speaking, self.read, self.understand, self.send = speaking, read, understand, send
         self.a1_talks = False
+        self.music = 0  # windows left in which a song probably plays
         self.rest = np.zeros(0, np.float32)
         self.recent: deque[np.ndarray] = deque(maxlen=self._windows(self.BEFORE))
         self._wait()
@@ -193,7 +205,9 @@ class Listener:
         self.sound: list[np.ndarray] = []  # the current speech
         self.called = False
         self.named = False  # this speech has the name in it
-        self.ignore = False  # this speech does not start with the name
+        self.ignore = False  # this speech does not start with the name: watch only its end
+        self.loud = False  # the name came over music, so silence may never end the request
+        self.words = ""  # over music, what the request said at the last look
         self.checked = 0
         self.silent = 0
         self.patience = 0
@@ -205,6 +219,9 @@ class Listener:
 
     def talks(self, on: bool) -> None:
         self.a1_talks = on
+        if not on and self.sound and not self.called:
+            # The sound goes on without A1, such as a song: keep watching it for the name.
+            self.ignore, self.checked = True, 0
 
     def forget(self) -> None:
         self.recent.clear()
@@ -219,36 +236,59 @@ class Listener:
 
     async def _step(self, window: np.ndarray, speech: bool) -> None:
         self.recent.append(window)
+        if self.ignore:
+            self.music = self._windows(self.MUSIC)
+        elif self.music:
+            self.music -= 1
         if self.called:
             await self._collect(window, speech)
         elif not speech:
-            if self.sound and not self.ignore:
-                await self._check()  # a short call, such as just "A1"
+            if self.sound and (not self.ignore or self.checked >= self._windows(0.3)):
+                await self._check()  # a short call, such as just "A1", or the end of a song's line
             if not self.called:
                 self._wait()
         else:
             if not self.sound:
                 self.sound = list(self.recent)
-            elif not self.ignore:
+            else:
                 self.sound.append(window)
             spoken = len(self.sound) - self.recent.maxlen
-            if self.a1_talks:
+            if self.a1_talks or self.ignore:
+                # While A1 talks, or a song plays, the name can come at any moment.
                 self.sound = self.sound[-self._windows(self.LOOK_BACK):]
                 self.checked += 1
-                if self.checked >= self._windows(0.7):
+                if self.checked >= self._windows(0.7 if self.a1_talks else self.EVERY):
                     self.checked = 0
                     await self._check()
-            elif not self.ignore and spoken >= self._windows(self.CHECKS[self.checked]):
+            elif spoken >= self._windows(self.CHECKS[self.checked]):
                 self.checked += 1
                 await self._check()
-                self.ignore = not self.called and self.checked == len(self.CHECKS)
+                if not self.called and self.checked == len(self.CHECKS):
+                    self.ignore, self.checked = True, 0
 
     async def _check(self) -> None:
         text = await self.read(np.concatenate(self.sound))
-        if is_called(text) or (self.a1_talks and INSIDE.search(text)):
+        # While A1 talks or a song plays, the name can be in the middle of what was heard.
+        if is_called(text) or ((self.a1_talks or self.music) and INSIDE.search(text)):
             self.called = self.named = True
+            self.loud = self.music > 0 and not self.a1_talks
             self.silent = self.patience = 0
+            self.checked = 0
             await self.send({"type": "wake"})
+
+    async def _said_all(self) -> bool:
+        """Over music: the request ends when its words stop changing, or after a few seconds."""
+        after = len(self.sound) - self._windows(self.LOOK_BACK)
+        if after >= self._windows(self.LOUD_LONGEST):
+            return True
+        self.checked += 1
+        if after < self._windows(1.0) or self.checked < self._windows(0.7):
+            return False
+        self.checked = 0
+        words = re.sub(r"\W+", " ", await self.read(np.concatenate(self.sound))).strip().lower()
+        same = words == self.words
+        self.words = words
+        return same
 
     async def _collect(self, window: np.ndarray, speech: bool) -> None:
         if not self.sound:
@@ -265,10 +305,10 @@ class Listener:
         # The detector itself waits 0.2 s before it reports silence.
         if self.silent < self._windows(self.END - 0.2) and len(self.sound) < self._windows(
             self.LONGEST
-        ):
+        ) and not (self.loud and await self._said_all()):
             return
         sound = np.concatenate(self.sound)
-        named = self.named
+        named, loud = self.named, self.loud
         self._wait()
         await self.send({"type": "understanding"})
         text = without_name(await self.understand(to_wav(sound)), named)
@@ -276,5 +316,5 @@ class Listener:
             await self.send({"type": "command", "text": text})
         else:
             # Only the name was said. The request comes now.
-            self.called = True
+            self.called, self.loud = True, loud
             await self.send({"type": "wake", "again": True})

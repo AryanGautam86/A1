@@ -126,3 +126,60 @@ def test_an_invalid_tool_call_moves_to_the_next_model():
             return [i async for i in GroqLLM(http, ["first", "second"]).stream("s", [], [], "low")]
 
     assert asyncio.run(go()) == ["ok", Usage("second")]
+
+
+@pytest.mark.parametrize("status", [413, 500, 503])
+def test_an_error_from_one_model_moves_to_the_next_model(status):
+    good = json.dumps(piece({"content": "ok"}, "stop"))
+
+    def handler(request):
+        if b'"first"' in request.content:
+            return httpx.Response(status, text='{"error": {"message": "x"}}')
+        return httpx.Response(200, text=f"data: {good}\n\ndata: [DONE]\n\n")
+
+    async def go(models):
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport, base_url="http://x") as http:
+            return [i async for i in GroqLLM(http, models).stream("s", [], [], "low")]
+
+    assert asyncio.run(go(["first", "second"])) == ["ok", Usage("second")]
+    with pytest.raises(LLMError, match="returned an error"):
+        asyncio.run(go(["first"]))
+
+
+def test_a_wrong_key_is_said_at_once():
+    def handler(request):
+        return httpx.Response(401, text="no")
+
+    async def go():
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport, base_url="http://x") as http:
+            return [i async for i in GroqLLM(http, ["first", "second"]).stream("s", [], [], "low")]
+
+    with pytest.raises(LLMError, match="GROQ_API_KEY"):
+        asyncio.run(go())
+
+
+def test_a_request_too_large_leaves_out_old_turns_and_asks_again():
+    good = json.dumps(piece({"content": "ok"}, "stop"))
+    sent = []
+    old = [
+        {"role": "user", "content": [{"type": "text", "text": "old question " + "x" * 3000}]},
+        {"role": "assistant", "content": [{"type": "text", "text": "old answer " + "y" * 3000}]},
+    ]
+    new = [{"role": "user", "content": [{"type": "text", "text": "pause the song"}]}]
+
+    def handler(request):
+        body = request.content.decode()
+        sent.append((json.loads(body)["model"], "old question" in body))
+        if "old question" in body:
+            return httpx.Response(413, text='{"error": {"message": "Request too large: Limit 7000, Requested 7327"}}')
+        return httpx.Response(200, text=f"data: {good}\n\ndata: [DONE]\n\n")
+
+    async def go():
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport, base_url="http://x") as http:
+            return [i async for i in GroqLLM(http, ["first", "second"]).stream("s", old + new, [], "low")]
+
+    assert asyncio.run(go()) == ["ok", Usage("first")]
+    assert sent == [("first", True), ("first", False)]  # the same model, without the old turn

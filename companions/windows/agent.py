@@ -122,10 +122,10 @@ class Agent:
                change: int | None = None) -> str:
         return system.volume(level, mute, change)
 
-    def media(self, key: str) -> str:
+    def media(self, key: str, what: str = "") -> str:
         if key not in system.MEDIA_ACTIONS:
             raise Refused("This media key does not exist.")
-        return system.media(key)
+        return system.media(key, what[:200])
 
     def battery(self) -> str:
         return system.battery()

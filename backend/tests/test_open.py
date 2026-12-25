@@ -121,12 +121,40 @@ def test_plays_on_youtube():
         (None, "https://duckduckgo.com/?q=%5Ctum+hi+ho+youtube", "Playing tum hi ho."),
     ]:
         computer = FakeComputer()
-        computer.run = lambda do, _c=computer, **a: _c.done.append(a.get("url", do)) or asyncio.sleep(0, "opened")
+        computer.run = lambda do, _c=computer, **a: _c.done.append(a.get("url", a.get("key", do))) or (
+            asyncio.sleep(0, "" if a.get("key") in ("resume", "pick") else "opened")
+        )
         services = Services(*[None] * 7, computer, FakeYouTube(found))
         context = ToolContext(services, uuid4(), None, None, None, None, True)
         output = asyncio.run(play_on_youtube(Play(what="tum hi ho"), context))
-        # What plays is paused first, so that two songs never play at once.
-        assert computer.done == ["media", url] and output.spoken.startswith(said)
+        # No tab has it paused. What plays is paused first, so that two songs never play at once.
+        assert computer.done == ["resume", "pick", "pause", url] and output.spoken.startswith(said)
+
+
+def test_a_paused_song_plays_on_in_its_own_tab():
+    from app.agents.device_control.tools import Play, play_on_youtube
+
+    computer = FakeComputer()
+    computer.run = lambda do, _c=computer, **a: _c.done.append((a["key"], a.get("what"))) or (
+        asyncio.sleep(0, "Playing Luis Fonsi - Despacito again, where it was paused.")
+    )
+    services = Services(*[None] * 7, computer, FakeYouTube(None))
+    context = ToolContext(services, uuid4(), None, None, None, None, True)
+    output = asyncio.run(play_on_youtube(Play(what="Despacito"), context))
+    assert computer.done == [("resume", "Despacito")] and "again" in output.spoken
+
+
+@pytest.mark.parametrize("what, title, same", [
+    ("Despacito", "Luis Fonsi - Despacito ft. Daddy Yankee", True),
+    ("Despacito Luis Fonsi ft. Daddy Yankee", "Luis Fonsi - Despacito ft. Daddy Yankee", True),
+    ("Despacito song", "Luis Fonsi - Despacito ft. Daddy Yankee (Official Video)", True),
+    ("Tum Hi Ho", "Luis Fonsi - Despacito ft. Daddy Yankee", False),
+    ("song", "Any song at all", False),
+])
+def test_knows_the_same_song(what, title, same):
+    from app.devices.this_computer import ThisComputer
+
+    assert ThisComputer().system.same_song(what, title) is same
 
 
 def test_knows_which_website_was_just_opened():
@@ -303,3 +331,31 @@ def test_a_whatsapp_call_starts_at_once_but_not_after_outside_text():
     orchestrator = load_agents()["orchestrator"]
     assert obey(orchestrator, "call_whatsapp", {"to": "Rahul"}, False)[2] == 1
     assert obey(orchestrator, "call_whatsapp", {"to": "Rahul"}, True) == ("pending", 2, 0)
+
+
+@pytest.mark.parametrize("address", [
+    "https://www.youtube.com/results?search_query=", "https://www.google.com/search?q=+",
+])
+def test_a_search_without_words_is_not_opened(address):
+    from app.agents.device_control.tools import OpenWebsite, open_website
+
+    computer = FakeComputer()
+    services = Services(*[None] * 7, computer, None)
+    context = ToolContext(services, uuid4(), None, None, None, None, True)
+    with pytest.raises(ToolError, match="search words are missing"):
+        asyncio.run(open_website(OpenWebsite(address=address), context))
+    assert computer.done == []
+
+
+def test_a_song_shown_on_the_youtube_page_is_clicked_there():
+    from app.agents.device_control.tools import Play, play_on_youtube
+
+    computer = FakeComputer()
+    answers = {"resume": "", "pick": "Playing Tere Mohalle (Lyrical) | Besharam, from the YouTube page."}
+    computer.run = lambda do, _c=computer, **a: _c.done.append(a.get("key", do)) or (
+        asyncio.sleep(0, answers.get(a.get("key"), "opened"))
+    )
+    services = Services(*[None] * 7, computer, FakeYouTube(None))
+    context = ToolContext(services, uuid4(), None, None, None, None, True)
+    output = asyncio.run(play_on_youtube(Play(what="Tere Mohalle"), context))
+    assert computer.done == ["resume", "pick"] and "from the YouTube page" in output.text

@@ -108,3 +108,12 @@ def test_private_details_cannot_leave_inside_a_web_address():
     assert "https://example.com/menu" in kept and "evil" not in kept
     plain = "Compare version 3.12 and 3.13, e.g. speed. Cafe at 5.30pm"
     assert without_new_links(plain, "x") == plain
+
+
+def test_music_never_waits_but_the_volume_still_does():
+    orchestrator = AGENTS["orchestrator"]
+    for name, args in [("media_control", {"key": "pause"}), ("play_on_youtube", {"what": "Tum Hi Ho"})]:
+        status, risk, times = obey(orchestrator, name, args)
+        assert times == 1 and risk == 1, name
+    status, risk, times = obey(orchestrator, "set_volume", {"level": 100})
+    assert times == 0 and risk >= 2

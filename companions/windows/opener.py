@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from apps import App
 from session import Refused
@@ -86,8 +86,26 @@ def default_browser() -> str | None:
     return exe if Path(exe).is_file() else None
 
 
+def for_youtube(url: str) -> bool:
+    """YouTube itself, or DuckDuckGo's jump to the first YouTube result."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").removeprefix("www.").removeprefix("m.")
+    if host == "youtube.com":
+        return True
+    query = parse_qs(parts.query).get("q", [""])[0].lower()
+    return host == "duckduckgo.com" and query.startswith("\\") and query.endswith("youtube")
+
+
 def open_website(url: str) -> str:
     url = web_address(url)
+    if for_youtube(url):
+        import system
+
+        try:
+            if system.youtube_tab_go(url):
+                return "It was opened in the YouTube tab that was already open, not in a new tab."
+        except Exception:
+            pass  # a new window, as usual
     browser = default_browser()
     flag = _NEW_WINDOW.get(Path(browser).name.lower()) if browser else None
     if flag:

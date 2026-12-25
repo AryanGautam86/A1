@@ -198,7 +198,9 @@ def test_only_the_newest_screen_goes_to_the_model():
 def test_rules_and_instructions():
     risks = load_tool_risks()
     assert risks["start_control_session"] == risks["screen_commit_action"] == 3
-    assert load_session_tools() == {"read_screen", "screen_action", "screen_commit_action"}
+    assert load_session_tools() == {
+        "read_screen", "screen_action", "screen_commit_action", "media_control", "play_on_youtube"
+    }
     agents = load_agents()
     assert all(agent.config.enabled for agent in agents.values())
     notes = ["Notepad: may be opened and controlled"]

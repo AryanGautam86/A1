@@ -27,6 +27,7 @@ log = logging.getLogger("uvicorn.error")
 GROQ_URL = "https://api.groq.com/openai/v1"
 MAX_WAIT = 25  # seconds to wait for a limit to end
 MAX_ROUNDS = 3
+FAILED_PAUSE = 10  # seconds a model that returned an error is not asked
 
 
 @dataclass
@@ -128,8 +129,11 @@ class GroqLLM:
         models = [m for m in self.models if not web_search or m.startswith("openai/gpt-oss")]
         if background:
             models.reverse()
+        failed = False  # a model answered with an error, not with a limit
         for round_number in range(MAX_ROUNDS):
-            for model in models:
+            queue = list(models)
+            while queue:
+                model = queue.pop(0)
                 if self._ready_at.get(model, 0) > time.monotonic():
                     continue
                 body = {
@@ -167,17 +171,33 @@ class GroqLLM:
                             self._ready_at[model] = time.monotonic() + wait
                             log.warning("Groq limit reached for %s, %.0f seconds", model, wait)
                             continue
+                        if response.status_code == 413:
+                            # Too big for the free limit: older turns are left out, and the same
+                            # model is asked again. The newest turn always stays.
+                            await response.aread()
+                            smaller = shorter(messages, response.text)
+                            log.warning("Request too large for %s; shorter: %s", model, smaller is not None)
+                            if smaller is not None:
+                                messages = smaller
+                                queue.insert(0, model)
+                            else:
+                                failed = True
+                            continue
                         if response.status_code != 200:
                             await response.aread()
                             if "tool_use_failed" in response.text:
                                 log.warning("%s wrote an invalid tool call", model)
                                 continue
                             log.error("Groq returned %s: %s", response.status_code, response.text[:300])
-                            raise LLMError(
-                                "Groq did not accept the API key. Check GROQ_API_KEY in backend/.env."
-                                if response.status_code == 401
-                                else "The AI service returned an error. Please try again."
-                            )
+                            if response.status_code == 401:
+                                raise LLMError(
+                                    "Groq did not accept the API key. Check GROQ_API_KEY in backend/.env."
+                                )
+                            # This model failed, for example busy or the request too big for it:
+                            # the next model may work, and this one is left alone for a while.
+                            failed = True
+                            self._ready_at[model] = time.monotonic() + FAILED_PAUSE
+                            continue
                         if web_search:
                             await response.aread()
                             for item in read_search_answer(response.json(), model):
@@ -197,10 +217,24 @@ class GroqLLM:
             # Every model is at a limit. Limits per minute end soon, so wait for those.
             now = time.monotonic()
             wait = min((self._ready_at.get(m, now) - now for m in models), default=0)
-            if wait > MAX_WAIT or round_number == MAX_ROUNDS - 1:
+            if failed or wait > MAX_WAIT or round_number == MAX_ROUNDS - 1:
                 break
             await asyncio.sleep(max(wait, 0) + 0.5)
+        if failed:
+            raise LLMError("The AI service returned an error. Please try again.")
         raise LLMError("The free AI models are busy or at their limit. Try again in a few minutes.")
+
+
+def shorter(messages: list[dict], error: str) -> list[dict] | None:
+    """Leaves out enough old turns for a request that was this much too large, or None."""
+    from app.core.context import trim_history
+
+    found = re.search(r"Limit (\d+), Requested (\d+)", error)
+    over = int(found[2]) - int(found[1]) if found else 500
+    size = sum(len(json.dumps(m["content"], ensure_ascii=False)) for m in messages)
+    # About 3.5 characters make one token. A little more is cut, so that one try is enough.
+    kept = trim_history(messages, max(0, size - over * 4 - 400))
+    return kept if len(kept) < len(messages) else None
 
 
 def _seconds(value: str | None) -> float:

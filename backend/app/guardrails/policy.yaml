@@ -60,3 +60,8 @@ tools:
 # These run only inside a control session approved at level 3 (FRD DS-4). So they do
 # not ask again after reading the screen. The laptop refuses risky buttons itself.
 session_tools: [read_screen, screen_action, screen_commit_action]
+
+# Pause, play, next and playing a song change only what the user's own player plays, and send
+# nothing out. So they never wait for approval, even after reading text written by others: the
+# user just said it.
+music_tools: [media_control, play_on_youtube]
