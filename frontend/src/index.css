@@ -1093,3 +1093,14 @@ i.avatar.large { width: 2.75rem; height: 2.75rem; font-size: 1rem; }
 /* The admin panel, on its own page without the sidebar. */
 .admin-alone header { display: flex; align-items: center; gap: 1rem; }
 .admin-alone .back { padding: 0.4rem 0.9rem; }
+
+/* The chat scrolls with the wheel anywhere across the page, and its bar is at the page's right edge.
+   The text column stays 48rem wide in the middle. */
+.normal main { --side: 1.5rem; }
+@media (max-width: 48rem) { .normal main { --side: 0.75rem; } }
+.normal .chat { max-width: none; }
+.normal .chat > :not(.messages) { width: 100%; max-width: 48rem; margin-inline: auto; box-sizing: border-box; }
+.normal .messages {
+  margin-inline: calc(-1 * var(--side));
+  padding-inline: max(var(--side), calc((100% - 48rem) / 2 + var(--side)));
+}

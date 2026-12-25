@@ -265,6 +265,8 @@ async def acquisition(accounts: Admin, days: Period = 30) -> dict:
         SELECT DISTINCT ON (user_id) user_id, created_at, channel, rag_scope
         FROM said ORDER BY user_id, created_at)
       SELECT coalesce(u.display_name, '') AS name, u.created_at AS joined, f.created_at AS first_message,
+        (SELECT country FROM sign_ins i WHERE i.user_id = u.id ORDER BY i.created_at LIMIT 1) AS country,
+        (SELECT device || ', ' || os FROM sign_ins i WHERE i.user_id = u.id ORDER BY i.created_at LIMIT 1) AS device,
         CASE WHEN f.channel = 'voice' THEN 'Voice mode' WHEN f.rag_scope IS NOT NULL THEN 'Agentic RAG'
              WHEN f.channel = 'text' THEN 'Normal mode' END AS first_mode,
         round(extract(epoch FROM f.created_at - u.created_at) / 60) AS minutes_to_first
@@ -285,7 +287,24 @@ async def acquisition(accounts: Admin, days: Period = 30) -> dict:
         },
         "first_modes": [{"name": k, "count": v} for k, v in sorted(first_modes.items(), key=lambda x: -x[1])],
         "newest": newest,
+        **await _where_from(accounts, days),
     }
+
+
+async def _where_from(accounts: Accounts, days: int) -> dict:
+    """Countries, devices and sources of sign-ups, and the devices people logged in with."""
+    found = {}
+    for column in ("country", "device", "os", "browser", "came_from"):
+        found[f"signup_{column}"] = await _rows(accounts, f"""
+          SELECT {column} AS name, count(*) AS count FROM sign_ins
+          WHERE kind = 'signup' AND created_at > now() - make_interval(days => $1)
+          GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12""", days)
+    for column in ("device", "os", "country"):
+        found[f"used_{column}"] = await _rows(accounts, f"""
+          SELECT {column} AS name, count(DISTINCT user_id) AS count FROM sign_ins
+          WHERE created_at > now() - make_interval(days => $1)
+          GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12""", days)
+    return found
 
 
 # ---------- Click analysis ----------

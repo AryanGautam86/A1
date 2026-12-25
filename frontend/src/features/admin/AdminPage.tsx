@@ -80,14 +80,14 @@ function Bars({ rows, x, series, xLabel = dayLabel }: { rows: Row[]; x: string; 
 }
 
 /** A ranked list with bars, such as the most clicked buttons. */
-function Ranked({ rows, name = 'name', value = 'count', extra }: { rows: Row[]; name?: string; value?: string; extra?: (r: Row) => string }) {
+function Ranked({ rows, name = 'name', value = 'count', extra, raw }: { rows: Row[]; name?: string; value?: string; extra?: (r: Row) => string; raw?: boolean }) {
   if (!rows.length) return <p className="hint">Nothing yet in this period.</p>
   const top = Math.max(1, ...rows.map((r) => Number(r[value] ?? 0)))
   return (
     <ul className="ranked">
       {rows.map((r, i) => (
         <li key={String(r[name]) + i}>
-          <span className="what">{label(r[name])}</span>
+          <span className="what">{raw ? String(r[name]) : label(r[name])}</span>
           <span className="meter"><span style={{ width: `${(Number(r[value] ?? 0) / top) * 100}%` }} /></span>
           <span className="how-many">{num(r[value])}{extra ? <small> {extra(r)}</small> : null}</span>
         </li>
@@ -221,14 +221,34 @@ function Acquisition({ data }: { data: Data }) {
         <Bars rows={rows(data, 'daily')} x="day" series={[{ key: 'signups', name: 'Sign-ups', color: 'green' }]} />
       </Card>
       <div className="admin-grid">
-        <Card title="First mode people tried"><Ranked rows={rows(data, 'first_modes')} extra={() => 'people'} /></Card>
+        <Card title="First mode people tried"><Ranked rows={rows(data, 'first_modes')} extra={(r) => (r.count === 1 ? 'person' : 'people')} /></Card>
         <Card title="People in total, by day">
           <Bars rows={rows(data, 'daily')} x="day" series={[{ key: 'total', name: 'People', color: 'grey' }]} />
         </Card>
       </div>
+      <h3 className="admin-sub">Where new people come from</h3>
+      <div className="admin-grid">
+        <Card title="Country"><Ranked raw rows={rows(data, 'signup_country')} extra={(r) => (r.count === 1 ? 'sign-up' : 'sign-ups')} /></Card>
+        <Card title="Came from"><Ranked raw rows={rows(data, 'signup_came_from')} extra={(r) => (r.count === 1 ? 'sign-up' : 'sign-ups')} /></Card>
+        <Card title="Device they signed up on"><Ranked raw rows={rows(data, 'signup_device')} extra={(r) => (r.count === 1 ? 'sign-up' : 'sign-ups')} /></Card>
+        <Card title="System"><Ranked raw rows={rows(data, 'signup_os')} extra={(r) => (r.count === 1 ? 'sign-up' : 'sign-ups')} /></Card>
+        <Card title="Browser"><Ranked raw rows={rows(data, 'signup_browser')} extra={(r) => (r.count === 1 ? 'sign-up' : 'sign-ups')} /></Card>
+      </div>
+      <h3 className="admin-sub">Devices people use (every login in this period)</h3>
+      <div className="admin-grid">
+        <Card title="Device"><Ranked raw rows={rows(data, 'used_device')} extra={(r) => (r.count === 1 ? 'person' : 'people')} /></Card>
+        <Card title="System"><Ranked raw rows={rows(data, 'used_os')} extra={(r) => (r.count === 1 ? 'person' : 'people')} /></Card>
+        <Card title="Country"><Ranked raw rows={rows(data, 'used_country')} extra={(r) => (r.count === 1 ? 'person' : 'people')} /></Card>
+      </div>
+      <p className="hint">
+        Counted from sign-ups and logins since this was added. The country is guessed from the browser's time
+        zone; no IP address or exact place is kept. "Came from" is the website that linked to A1, or the ?ref= tag
+        of a shared link, such as a1-vcej.onrender.com/?ref=whatsapp.
+      </p>
       <Card title="Newest people" wide>
         <Table rows={rows(data, 'newest')} columns={[
           ['name', 'Name', (r) => String(r.name || '—')], ['joined', 'Joined', (r) => when(r.joined)],
+          ['country', 'Country', (r) => String(r.country ?? '—')], ['device', 'Device', (r) => String(r.device ?? '—')],
           ['first_mode', 'First used', (r) => String(r.first_mode ?? 'Not yet')],
           ['minutes_to_first', 'Minutes to first message', undefined, true],
         ]} />

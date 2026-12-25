@@ -1,3 +1,5 @@
+import { visit } from './visit'
+
 export type Message = { kind: 'message'; role: 'user' | 'assistant'; text: string }
 
 export type ToolStatus =
@@ -136,9 +138,9 @@ const sendLogin = <T = { user: User }>(method: string, path: string, body: objec
 export const getLogin = () => request<Login>('/api/login')
 
 export const signUp = (name: string, email: string, password: string) =>
-  sendLogin('POST', '/new', { name, email, password })
+  sendLogin('POST', '/new', { name, email, password, ...visit() })
 
-export const logIn = (email: string, password: string) => sendLogin('POST', '', { email, password })
+export const logIn = (email: string, password: string) => sendLogin('POST', '', { email, password, ...visit() })
 
 export const startReset = (email: string) => sendLogin<void>('POST', '/reset', { email })
 

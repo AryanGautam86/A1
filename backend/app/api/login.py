@@ -13,6 +13,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.accounts import SESSION_DAYS, AccountError, Accounts, Person
 from app.api.security import require_allowed_origin
 from app.config import get_settings
+from app.visits import facts
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/login", dependencies=[Depends(require_allowed_origin)])
@@ -90,12 +91,19 @@ Email = Annotated[
 NewPassword = Annotated[SecretStr, StringConstraints(min_length=8, max_length=200)]
 
 
-class LogIn(BaseModel):
+class Visit(BaseModel):
+    """Sent by the page for the admin dashboard: the browser's time zone and the site that sent the person."""
+
+    time_zone: Annotated[str, StringConstraints(max_length=64, pattern=r"^[A-Za-z0-9_+/-]*$")] | None = None
+    came_from: Annotated[str, StringConstraints(max_length=60)] | None = None
+
+
+class LogIn(Visit):
     email: Email
     password: Annotated[SecretStr, StringConstraints(min_length=1, max_length=200)]
 
 
-class SignUp(BaseModel):
+class SignUp(Visit):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
     email: Email
     password: NewPassword
@@ -130,6 +138,19 @@ async def _me(accounts: Accounts, person: Person) -> dict:
     return _user(person, bool(row and row["is_admin"]), bool(row and row["picture"]))
 
 
+async def _note_visit(accounts: Accounts, request: Request, person: Person, kind: str, visit: Visit) -> None:
+    """Never stops a login: the dashboard can do without one row."""
+    found = facts(request.headers.get("user-agent", ""), visit.time_zone, visit.came_from)
+    try:
+        await accounts.pool.execute(
+            "INSERT INTO sign_ins (user_id, kind, device, os, browser, country, came_from) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            person.id, kind, *found.values(),
+        )
+    except (asyncpg.PostgresError, OSError) as error:
+        log.warning("The sign-in could not be noted: %s", type(error).__name__)
+
+
 async def _welcome(accounts: Accounts, response: Response, token: str, person: Person) -> dict:
     # The page's own code cannot read this cookie, and other websites cannot use it.
     response.set_cookie(
@@ -150,20 +171,22 @@ async def state(request: Request, accounts: MyAccounts) -> dict:
 
 
 @router.post("/new", status_code=201)
-async def sign_up(body: SignUp, accounts: MyAccounts, response: Response) -> dict:
+async def sign_up(body: SignUp, accounts: MyAccounts, request: Request, response: Response) -> dict:
     try:
         found = await accounts.sign_up(body.name, body.email, body.password.get_secret_value())
     except AccountError as error:
         raise HTTPException(409, str(error)) from error
+    await _note_visit(accounts, request, found[1], "signup", body)
     return await _welcome(accounts, response, *found)
 
 
 @router.post("")
-async def log_in(body: LogIn, accounts: MyAccounts, response: Response) -> dict:
+async def log_in(body: LogIn, accounts: MyAccounts, request: Request, response: Response) -> dict:
     try:
         found = await accounts.log_in(body.email, body.password.get_secret_value())
     except AccountError as error:
         raise HTTPException(401, str(error)) from error
+    await _note_visit(accounts, request, found[1], "login", body)
     return await _welcome(accounts, response, *found)
 
 
