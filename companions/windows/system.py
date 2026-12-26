@@ -474,10 +474,48 @@ def youtube_pick(what: str, loose: bool = False) -> str:
     for control in _videos(page):  # videos and Shorts, by their web address
         links.setdefault(control.Name, control)
     chosen = best_video(what, list(links), loose)
-    if chosen is None:
+    if chosen is not None:
+        click_like_the_user(links[chosen], page)
+        return f"Playing {video_title(chosen)}, from the YouTube page."
+    # A Mix is named "Mix – Music of India"; the song it starts with is only in its picture.
+    mixes = {name: control for name, control in links.items() if name.lower().startswith("mix")}
+    starts = first_songs({name: _address(control) for name, control in mixes.items()})
+    found = best_video(what, list(starts), loose)
+    if found is None:
         return ""
-    click_like_the_user(links[chosen], page)
-    return f"Playing {video_title(chosen)}, from the YouTube page."
+    click_like_the_user(mixes[starts[found]], page)
+    return f"Playing {video_title(found)}, from the YouTube page."
+
+
+def _video_id(address: str) -> str:
+    found = re.search(r"[?&]v=([\w-]{11})", address)
+    return found[1] if found else ""
+
+
+def _title_of(video: str) -> str:
+    """The title of a video, from YouTube's public title service. Only the video's ID is sent."""
+    import json
+    import urllib.parse
+    import urllib.request
+
+    url = "https://www.youtube.com/oembed?" + urllib.parse.urlencode(
+        {"url": f"https://www.youtube.com/watch?v={video}", "format": "json"}
+    )
+    try:
+        with urllib.request.urlopen(url, timeout=5) as answer:
+            return str(json.loads(answer.read()).get("title", ""))[:200]
+    except Exception:
+        return ""
+
+
+def first_songs(mixes: dict[str, str]) -> dict[str, str]:
+    """For each Mix (name: address), the title of the song it starts with: {title: name}."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    names = [name for name, address in list(mixes.items())[:10] if _video_id(address)]
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        titles = list(pool.map(lambda name: _title_of(_video_id(mixes[name])), names))
+    return {title: name for title, name in zip(titles, names) if title}
 
 
 def _youtube_next(playing: str) -> bool:
@@ -506,7 +544,9 @@ PAGE_KEYS = {
     "faster": ((0x10, 0xBE), "Faster."),  # Shift+.
     "slower": ((0x10, 0xBC), "Slower."),  # Shift+,
 }
-PAGE_ACTIONS = (*PAGE_KEYS, "open_result", "open_short", "skip_ad", "play_shorts", "next_short", "previous_short")
+PAGE_ACTIONS = (
+    *PAGE_KEYS, "open_result", "open_short", "skip_ad", "play_shorts", "next_short", "previous_short", "stay_short",
+)
 SHORTS = "https://www.youtube.com/shorts"
 _NEXT_SHORT = re.compile(r"^\s*next (?:video|short)s?\s*$", re.I)
 _PREVIOUS_SHORT = re.compile(r"^\s*previous (?:video|short)s?\s*$", re.I)
@@ -553,14 +593,28 @@ def page(action: str, number: int = 1) -> str:
     """Does on the YouTube tab what the user would do with the keyboard or a click."""
     if action not in PAGE_ACTIONS:
         raise ValueError(action)
+    if action == "play_shorts":
+        if not youtube_tab_go(SHORTS):
+            if youtube_is_open():
+                return "A1 could not reach the YouTube tab. Please try again."
+            import opener
+
+            opener.open_website(SHORTS)  # no YouTube anywhere: it opens in the browser
+            time.sleep(4)
+        for _ in range(8):  # ready when the first Short has its own address
+            window = next((h for h, _t in _youtube_windows()), 0)
+            page = _page_document(window) if window else None
+            if page is not None and re.search(r"/shorts/[\w-]{6,}", _address(page)):
+                break
+            time.sleep(1)
+        _start_shorts_watch()
+        return "Playing YouTube Shorts. The next one comes by itself when one ends."
     window = _youtube_tab()
     if not window:
         return "No YouTube page is open in a browser."
-    if action == "play_shorts":
-        if not youtube_tab_go(SHORTS):
-            return "No YouTube page is open in a browser."
-        _start_shorts_watch()
-        return "Playing YouTube Shorts. The next one comes by itself when one ends."
+    if action == "stay_short":
+        _shorts_watch["until"] = 0.0  # the watcher ends; YouTube plays a Short again and again
+        return "This Short stays and plays again and again. Say next short to go on."
     document = _focus_page(window)
     if document is None:  # never keys for another website
         return "A1 could not find the YouTube page."
@@ -568,8 +622,10 @@ def page(action: str, number: int = 1) -> str:
         if "/shorts" not in _address(document):
             return "The YouTube page is not showing Shorts. Say: play Shorts."
         for _ in range(number):
+            _shorts_watch["asked"] = time.time()
             _move_short(document, forward=action == "next_short")
             time.sleep(0.8)
+        _shorts_watch["asked"] = time.time()
         _start_shorts_watch()
         where = "next" if action == "next_short" else "previous"
         return f"The {where} Short." if number == 1 else f"{number} Shorts {'forward' if where == 'next' else 'back'}."
@@ -605,7 +661,7 @@ def _move_short(document, forward: bool, keys: bool = True) -> None:
         _press(0x28 if forward else 0x26)  # Down or Up
 
 
-_shorts_watch = {"until": 0.0}
+_shorts_watch = {"until": 0.0, "asked": 0.0}  # asked: when the user last moved a Short
 
 
 def _start_shorts_watch() -> None:
@@ -656,6 +712,9 @@ def _watch_shorts() -> None:
                 if found is None or not found[2]:
                     continue
                 position, length, _playing = found
+                if time.time() - _shorts_watch["asked"] < 5:
+                    before = 0.0  # the user just moved: their Short starts now, never two at once
+                    continue
                 ended = short_ended(position, length, before)
                 before = position
                 if not ended:

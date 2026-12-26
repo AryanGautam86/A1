@@ -183,7 +183,7 @@ class Listener:
     END = 0.9  # seconds of silence that end a request
     PATIENCE = 6.0  # seconds to wait for a request after the name
     LONGEST = 30.0
-    AWAKE = 120.0  # after the name or a request, the next request needs no name for this long
+    AWAKE = 60.0  # after the name, a request or A1's answer, the next request needs no name this long
     AWAKE_LONGEST = 8.0  # a request without the name that goes on longer is a song, not the user
 
     def __init__(
@@ -224,6 +224,8 @@ class Listener:
         self.called = True
 
     def talks(self, on: bool) -> None:
+        if self.a1_talks and not on and self.awake:
+            self.awake = self._windows(self.AWAKE)  # the minute starts when A1 has answered
         self.a1_talks = on
         if not on and self.sound and not self.called:
             # The sound goes on without A1, such as a song: keep watching it for the name.
@@ -246,7 +248,7 @@ class Listener:
             self.music = self._windows(self.MUSIC)
         elif self.music:
             self.music -= 1
-        if self.awake:
+        if self.awake and not self.a1_talks:  # while A1 answers, the minute waits
             self.awake -= 1
         if self.called:
             await self._collect(window, speech)

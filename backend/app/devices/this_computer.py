@@ -85,6 +85,22 @@ class ThisComputer:
         at = time.strftime("%H:%M:%S", time.localtime(time.time() + seconds))
         return f"The timer rings at {at}."
 
+    @staticmethod
+    def _prepared(job):
+        """Windows' screen reading must be started once in each thread that uses it."""
+
+        def run():
+            import threading
+
+            here = threading.current_thread()
+            if not hasattr(here, "a1_accessibility"):
+                import uiautomation as auto
+
+                here.a1_accessibility = auto.UIAutomationInitializerInThread()
+            return job()
+
+        return run
+
     async def run(self, do: str, **args) -> str:
         if do == "timer":
             return self._timer(args["minutes"], args.get("label", ""))
@@ -121,7 +137,7 @@ class ThisComputer:
             if do == "open_app":
                 apps = await self._installed()
                 return await asyncio.to_thread(self._open_app, args["app"], apps)
-            return await asyncio.to_thread(work[do])
+            return await asyncio.to_thread(self._prepared(work[do]))
         except KeyError as error:
             raise ToolError("This cannot be done on this computer.") from error
         except self.refused as error:

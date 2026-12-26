@@ -182,3 +182,13 @@ def test_clicks_only_on_the_youtube_page(monkeypatch, target, on_youtube, safe):
 ])
 def test_knows_shorts_and_videos_by_address(address, kind):
     assert system.video_kind(address) == kind
+
+
+def test_a_mix_is_found_by_the_song_it_starts_with(monkeypatch):
+    titles = {"aaaaaaaaaaa": "Panwadi | Sunny Sanskari Ki Tulsi Kumari | Varun, Janhvi", "bbbbbbbbbbb": "For A Reason (Lyrics Video)"}
+    monkeypatch.setattr(system, "_title_of", lambda video: titles.get(video, ""))
+    starts = system.first_songs({
+        "Mix – Music of India": "https://www.youtube.com/watch?v=aaaaaaaaaaa&list=RDaaaaaaaaaaa",
+        "Mix – Karan Aujla - For A Reason (Lyrics Video)": "https://www.youtube.com/watch?v=bbbbbbbbbbb&list=RDbbbbbbbbbbb",
+    })
+    assert starts[system.best_video("Panwadi song", list(starts))] == "Mix – Music of India"

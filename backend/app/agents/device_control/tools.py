@@ -91,11 +91,12 @@ class Page(Input):
     action: Literal[
         "scroll_down", "scroll_up", "top", "bottom", "back", "forward", "refresh", "full_screen",
         "exit_full_screen", "skip_forward", "skip_back", "mute", "captions", "faster", "slower",
-        "open_result", "open_short", "skip_ad", "play_shorts", "next_short", "previous_short",
+        "open_result", "open_short", "skip_ad", "play_shorts", "next_short", "previous_short", "stay_short",
     ] = Field(description=(
         "skip_forward and skip_back move the video 10 seconds; open_result plays the video at "
         "place number in the list on the page; open_short the Short at place number; skip_ad presses Skip on an ad; play_shorts opens "
-        "Shorts, which then go on by themselves; next_short and previous_short move number Shorts."
+        "Shorts, which then go on by themselves; next_short and previous_short move number Shorts; "
+        "stay_short keeps the Short playing again and again."
     ))
     number: int = Field(default=1, ge=1, le=50, description=(
         "For open_result and open_short: 1 is the first. For next_short and previous_short: how many."
