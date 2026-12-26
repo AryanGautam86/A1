@@ -114,6 +114,7 @@ class ThisComputer:
             ),
             "brightness": lambda: self.system.brightness(args.get("level"), args.get("change")),
             "media": lambda: self.system.media(args["key"], args.get("what", "")[:200]),
+            "page": lambda: self.system.page(args["action"], max(1, min(50, int(args.get("number", 1))))),
             "volume": lambda: self.system.volume(args.get("level"), args.get("mute"), args.get("change")),
         }
         try:

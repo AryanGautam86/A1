@@ -198,7 +198,7 @@ async def log_out(request: Request, accounts: MyAccounts, response: Response) ->
 
 @router.post("/alive", status_code=204)
 async def alive(request: Request, accounts: MyAccounts) -> None:
-    """Sent by the page while the person uses A1. Without it, the login ends after 30 minutes."""
+    """Sent by the page while the person uses A1. Without it, the login ends after an hour."""
     if not await accounts.touch(request.cookies.get(COOKIE) or ""):
         raise HTTPException(401, "Please log in.")
 

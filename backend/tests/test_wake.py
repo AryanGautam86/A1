@@ -156,3 +156,69 @@ def test_over_a_song_the_request_ends_when_its_words_stop():
 def test_a_misheard_name_alone_is_not_a_request():
     types, *_ = run([(0.5, False), (0.6, True), (1.5, False)], full="Evan!")
     assert types == ["wake", "understanding", "wake"]
+
+
+def talk(script, heard, said):
+    """`script` is (seconds, is there speech); `heard` is what the local model reads each time,
+    `said` what the speech service writes for each request."""
+    events, sent = [], []
+    heard, said = iter(heard), iter(said)
+    speech = [on for seconds, on in script for _ in range(int(seconds * RATE / WINDOW))]
+
+    async def read(sound):
+        return next(heard, "")
+
+    async def understand(audio):
+        sent.append(len(audio) / 2 / RATE)
+        return next(said, "")
+
+    async def send(event):
+        events.append(event)
+
+    async def main_():
+        steps = iter(speech)
+        listener = Listener(lambda window: next(steps), read, understand, send)
+        await listener.feed(np.zeros(len(speech) * WINDOW, np.float32))
+
+    asyncio.run(main_())
+    return [e for e in events if e["type"] == "command"], sent
+
+
+def test_for_two_minutes_after_a_request_no_name_is_needed():
+    commands, _ = talk(
+        [(1, False), (2, True), (2, False), (60, False), (1.5, True), (2, False)],
+        heard=["A1 play Kesariya"], said=["A1, play Kesariya.", "Pause it."],
+    )
+    assert [c["text"] for c in commands] == ["play Kesariya.", "Pause it."]
+
+
+def test_each_request_gives_two_more_minutes():
+    commands, _ = talk(
+        [(1, False), (2, True), (2, False), (100, False), (1.5, True), (2, False), (100, False), (1.5, True), (2, False)],
+        heard=["A1 play Kesariya"], said=["A1, play Kesariya.", "Pause it.", "Play it."],
+    )
+    assert [c["text"] for c in commands] == ["play Kesariya.", "Pause it.", "Play it."]
+
+
+def test_after_two_quiet_minutes_the_name_is_needed_again():
+    commands, sent = talk(
+        [(1, False), (2, True), (2, False), (125, False), (1.5, True), (2, False)],
+        heard=["A1 play Kesariya", "we had lunch", "we had lunch"], said=["A1, play Kesariya.", "Pause it."],
+    )
+    assert [c["text"] for c in commands] == ["play Kesariya."] and len(sent) == 1
+
+
+def test_a_song_that_starts_after_a_request_is_never_sent():
+    commands, sent = talk(
+        [(1, False), (2, True), (2, False), (30, True), (2, False)],
+        heard=["A1 play Kesariya"], said=["A1, play Kesariya."],
+    )
+    assert len(commands) == 1 and len(sent) == 1
+
+
+def test_a_noise_is_not_a_request():
+    commands, _ = talk(
+        [(1, False), (2, True), (2, False), (0.6, True), (2, False)],
+        heard=["A1 stop"], said=["A1, stop.", "Thank you."],
+    )
+    assert [c["text"] for c in commands] == ["stop."]

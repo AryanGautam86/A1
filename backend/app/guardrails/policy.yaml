@@ -32,6 +32,7 @@ tools:
   open_app: 1
   open_website: 1
   play_on_youtube: 1
+  control_page: 1
   open_settings: 1
   open_folder: 1
   set_volume: 1
@@ -61,7 +62,7 @@ tools:
 # not ask again after reading the screen. The laptop refuses risky buttons itself.
 session_tools: [read_screen, screen_action, screen_commit_action]
 
-# Pause, play, next and playing a song change only what the user's own player plays, and send
-# nothing out. So they never wait for approval, even after reading text written by others: the
-# user just said it.
-music_tools: [media_control, play_on_youtube]
+# Pause, play, next, playing a song and moving on the YouTube page change only what the user's own
+# player and page show, and send nothing out. So they never wait for approval, even after reading
+# text written by others: the user just said it.
+music_tools: [media_control, play_on_youtube, control_page]

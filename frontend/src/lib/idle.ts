@@ -1,8 +1,8 @@
-// A login ends after 30 minutes without use. The page notices use (mouse, keys, touch, voice
+// A login ends after an hour without use. The page notices use (mouse, keys, touch, voice
 // commands) and tells the server about it once a minute; the server ends a login it has not
-// heard about for 30 minutes, also when the page was closed.
+// heard about for an hour, also when the page was closed.
 
-const IDLE_MS = 30 * 60 * 1000
+const IDLE_MS = 60 * 60 * 1000
 const CHECK_MS = 30 * 1000
 const BEAT_MS = 60 * 1000
 // Shared by all tabs, so that using A1 in one tab keeps the others logged in too.

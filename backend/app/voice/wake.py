@@ -49,6 +49,8 @@ _LIKE_NAME = re.compile(
     r"\W*(?:(?:hey|ok|okay)\W+)?(?:evan|even|ewan|ewen|evon|avon|ivan|aven|eon|a van|एवन|ए वन)\b\W*",
     re.I,
 )
+# What the speech service writes for a noise or a breath, without anything said.
+_NOT_SAID = re.compile(r"\W*(?:thank you|thanks for watching|you|bye|okay|uh|um|hmm)\W*$", re.I)
 INSIDE = re.compile(r"\b(?:a|ay)[\s,.-]*(?:1|one)\b", re.I)
 
 
@@ -181,6 +183,8 @@ class Listener:
     END = 0.9  # seconds of silence that end a request
     PATIENCE = 6.0  # seconds to wait for a request after the name
     LONGEST = 30.0
+    AWAKE = 120.0  # after the name or a request, the next request needs no name for this long
+    AWAKE_LONGEST = 8.0  # a request without the name that goes on longer is a song, not the user
 
     def __init__(
         self,
@@ -192,6 +196,7 @@ class Listener:
         self.speaking, self.read, self.understand, self.send = speaking, read, understand, send
         self.a1_talks = False
         self.music = 0  # windows left in which a song probably plays
+        self.awake = 0  # windows left in which a request needs no name
         self.rest = np.zeros(0, np.float32)
         self.recent: deque[np.ndarray] = deque(maxlen=self._windows(self.BEFORE))
         self._wait()
@@ -205,6 +210,7 @@ class Listener:
         self.sound: list[np.ndarray] = []  # the current speech
         self.called = False
         self.named = False  # this speech has the name in it
+        self.free = False  # this request started without the name, in the 2 minutes after one
         self.ignore = False  # this speech does not start with the name: watch only its end
         self.loud = False  # the name came over music, so silence may never end the request
         self.words = ""  # over music, what the request said at the last look
@@ -240,6 +246,8 @@ class Listener:
             self.music = self._windows(self.MUSIC)
         elif self.music:
             self.music -= 1
+        if self.awake:
+            self.awake -= 1
         if self.called:
             await self._collect(window, speech)
         elif not speech:
@@ -248,6 +256,12 @@ class Listener:
             if not self.called:
                 self._wait()
         else:
+            if not self.sound and self.awake and not self.a1_talks and not self.music:
+                # Soon after the last request: whatever the user says now is the next one.
+                self.called = self.free = True
+                self.silent = self.patience = 0
+                self.sound = list(self.recent)
+                return
             if not self.sound:
                 self.sound = list(self.recent)
             else:
@@ -274,6 +288,7 @@ class Listener:
             self.loud = self.music > 0 and not self.a1_talks
             self.silent = self.patience = 0
             self.checked = 0
+            self.awake = self._windows(self.AWAKE)
             await self.send({"type": "wake"})
 
     async def _said_all(self) -> bool:
@@ -302,17 +317,25 @@ class Listener:
         else:
             self.sound.append(window)
         self.silent = 0 if speech else self.silent + 1
+        if self.free and len(self.sound) >= self._windows(self.AWAKE_LONGEST):
+            # No pause for this long: a song or a video, not the user. Nothing is sent.
+            self._wait()
+            self.ignore, self.music = True, self._windows(self.MUSIC)
+            return
         # The detector itself waits 0.2 s before it reports silence.
         if self.silent < self._windows(self.END - 0.2) and len(self.sound) < self._windows(
             self.LONGEST
         ) and not (self.loud and await self._said_all()):
             return
         sound = np.concatenate(self.sound)
-        named, loud = self.named, self.loud
+        named, loud, free = self.named, self.loud, self.free
         self._wait()
         await self.send({"type": "understanding"})
-        text = without_name(await self.understand(to_wav(sound)), named)
-        if re.search(r"\w", text):
+        text = without_name(await self.understand(to_wav(sound)), named or free)
+        if free and (not re.search(r"\w", text) or _NOT_SAID.match(text)):
+            await self.send({"type": "sleep"})  # a noise, not words: A1 keeps listening
+        elif re.search(r"\w", text):
+            self.awake = self._windows(self.AWAKE)
             await self.send({"type": "command", "text": text})
         else:
             # Only the name was said. The request comes now.

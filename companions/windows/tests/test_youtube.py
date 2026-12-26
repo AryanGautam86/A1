@@ -71,3 +71,114 @@ def test_knows_a_browser_window(title):
 ])
 def test_same_song_needs_most_of_its_words(what, title, same):
     assert system.same_song(what, title) is same
+
+
+def test_page_controls_without_youtube_say_so():
+    assert system.page("scroll_down") == "No YouTube page is open in a browser."
+    with pytest.raises(ValueError):
+        system.page("delete_everything")
+
+
+@pytest.mark.parametrize("name, skip", [("Skip", True), ("Skip Ad", True), ("Skip Ads", True), ("Skip navigation", False), ("Skip to next", False)])
+def test_knows_the_skip_ad_button(name, skip):
+    assert bool(system._SKIP.match(name)) is skip
+
+
+SIDEBAR = [
+    "Best of Kishore Kumar | Evergreen Hindi Songs | Old Is Gold 1 hour, 39 minutes, 57 seconds Phir Se Yaden",
+    "80s Love Songs Playlist 💗 | Soft Rock Ballads & Classic Love Songs 2 hours, 23 minutes, 59 seconds popsie",
+    "Classic Love Songs 🌞 I Want To Know What Love Is, Forever 55 minutes, 16 seconds Nostelle",
+    "90s Romantic Hits ❤️ | Evergreen Bollywood Love Songs Jukebox 1 hour, 5 minutes OLD SONGS",
+]
+
+
+@pytest.mark.parametrize("what, loose, starts", [
+    ("80s love song", False, "80s Love Songs Playlist"),
+    ("90s romantic hit song", False, "90s Romantic Hits"),
+    ("a plain 90s romantic hit song", True, "90s Romantic Hits"),
+    ("kishore kumar songs", False, "Best of Kishore Kumar"),
+])
+def test_finds_the_song_the_user_sees_on_the_page(what, loose, starts):
+    assert system.best_video(what, SIDEBAR, loose).startswith(starts)
+
+
+def test_a_song_not_on_the_page_is_not_clicked_even_loosely():
+    assert system.best_video("Tum Hi Ho", SIDEBAR, loose=True) is None
+
+
+@pytest.mark.parametrize("name, youtube", [
+    ("(1) YouTube - Memory usage - 120 MB", True),
+    ("(1) Tere Mohalle (Lyrical) | Besharam - YouTube - Memory usage - 514 MB", True),
+    ("YouTube", True),
+    ("A1 - Microphone recording - Memory usage - 73.9 MB", False),
+    ("How to use YouTube Studio - Google Docs", False),
+])
+def test_knows_a_youtube_tab(name, youtube):
+    assert system.is_youtube_tab(name) is youtube
+
+
+def test_joined_words_are_split():
+    assert system.best_video("#KishoreKumar", SIDEBAR, loose=True).startswith("Best of Kishore Kumar")
+
+
+@pytest.mark.parametrize("name", ["- YouTube - Memory usage - 200 MB", "- YouTube - Personal - Microsoft\u200b Edge"])
+def test_a_shorts_page_is_youtube(name):
+    assert system.is_youtube_tab(name)
+
+
+@pytest.mark.parametrize("position, length, before, ended", [
+    (14.6, 15.0, 14.0, True),   # at its end
+    (0.3, 15.0, 14.2, True),    # started again: Shorts play in a loop
+    (7.0, 15.0, 6.0, False),    # in the middle
+    (0.5, 15.0, 3.0, False),    # the user went back to the start
+    (5.0, 0.0, 4.0, False),     # length not known
+])
+def test_knows_when_a_short_has_ended(position, length, before, ended):
+    assert system.short_ended(position, length, before) is ended
+
+
+@pytest.mark.parametrize("name, forward, match", [
+    ("Next video", True, True), ("Previous video", False, True), ("Next", True, False), ("Next Move", True, False),
+])
+def test_knows_the_shorts_buttons(name, forward, match):
+    wanted = system._NEXT_SHORT if forward else system._PREVIOUS_SHORT
+    assert bool(wanted.match(name)) is match
+
+
+class Rect:
+    def __init__(self, left, top, right, bottom):
+        self.left, self.top, self.right, self.bottom = left, top, right, bottom
+
+    def width(self):
+        return self.right - self.left
+
+    def height(self):
+        return self.bottom - self.top
+
+
+class Thing:
+    def __init__(self, *rect):
+        self.BoundingRectangle = Rect(*rect)
+
+
+@pytest.mark.parametrize("target, on_youtube, safe", [
+    ((100, 300, 300, 360), True, True),     # a video inside the page
+    ((100, 0, 300, 20), True, False),       # above the page: the tab bar
+    ((100, 300, 300, 360), False, False),   # the point belongs to another window
+    ((0, 0, 0, 0), True, False),            # not on the screen
+])
+def test_clicks_only_on_the_youtube_page(monkeypatch, target, on_youtube, safe):
+    monkeypatch.setattr(system, "_on_youtube", lambda x, y: on_youtube)
+    page = Thing(0, 120, 1900, 1080)
+    assert (system.safe_to_click(Thing(*target), page) is not None) is safe
+
+
+@pytest.mark.parametrize("address, kind", [
+    ("https://www.youtube.com/shorts/KMPXiamNm54", "short"),
+    ("https://www.youtube.com/watch?v=LJAtQ6FxhDU", "video"),
+    ("https://www.youtube.com/watch?v=ebZj_nrmH-c&list=RDebZj_nrmH", "video"),
+    ("https://www.youtube.com/@ChrisEvans", ""),
+    ("https://www.googleadservices.com/pagead/aclk?sa=L", ""),
+])
+def test_knows_shorts_and_videos_by_address(address, kind):
+    assert system.video_kind(address) == kind

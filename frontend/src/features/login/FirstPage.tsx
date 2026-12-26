@@ -93,7 +93,7 @@ export default function FirstPage({ login, failed, onLogin }: Props) {
         </ul>
         {failed && <p role="alert">{failed} This page continues by itself.</p>}
         {idleNote && !failed && (
-          <p className="idle-note" role="status">You were logged out after 30 minutes without use. Please log in again.</p>
+          <p className="idle-note" role="status">You were logged out after an hour without use. Please log in again.</p>
         )}
 
         {login && view === 'start' && (

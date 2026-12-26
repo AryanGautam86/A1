@@ -87,6 +87,29 @@ class Volume(Input):
     nothing_else: bool = NOTHING_ELSE
 
 
+class Page(Input):
+    action: Literal[
+        "scroll_down", "scroll_up", "top", "bottom", "back", "forward", "refresh", "full_screen",
+        "exit_full_screen", "skip_forward", "skip_back", "mute", "captions", "faster", "slower",
+        "open_result", "open_short", "skip_ad", "play_shorts", "next_short", "previous_short",
+    ] = Field(description=(
+        "skip_forward and skip_back move the video 10 seconds; open_result plays the video at "
+        "place number in the list on the page; open_short the Short at place number; skip_ad presses Skip on an ad; play_shorts opens "
+        "Shorts, which then go on by themselves; next_short and previous_short move number Shorts."
+    ))
+    number: int = Field(default=1, ge=1, le=50, description=(
+        "For open_result and open_short: 1 is the first. For next_short and previous_short: how many."
+    ))
+    nothing_else: bool = NOTHING_ELSE
+
+
+async def control_page(value: Page, context: ToolContext) -> ToolOutput:
+    counted = ("open_result", "open_short", "next_short", "previous_short")
+    args = {"action": value.action} | ({"number": value.number} if value.action in counted else {})
+    text = await _open(context, "page", **args)
+    return ToolOutput(text, spoken=text)
+
+
 class Media(Input):
     key: Literal["pause", "play", "next", "previous", "play_pause", "stop"] = Field(
         description=(
@@ -184,13 +207,30 @@ class Play(Input):
         title="Song or video", min_length=1, max_length=200,
         description="What to play, with the singer or film if known, such as Tum Hi Ho Arijit Singh.",
     )
+    on_page: bool = Field(default=False, description=(
+        "True when the user says it is shown on the YouTube page (\"the 80s love songs on the "
+        "page\"). Then 'what' is the user's own words as plain words, and it is only clicked there, "
+        "never searched."
+    ))
     nothing_else: bool = NOTHING_ELSE
 
 
 async def play_on_youtube(value: Play, context: ToolContext) -> ToolOutput:
+    if value.on_page:
+        try:
+            done = await _open(context, "media", key="pick_on_page", what=value.what)
+        except (ToolError, UnclearResult):
+            done = ""
+        if done:
+            return ToolOutput(done, spoken=done)
+        return ToolOutput(
+            f"No video on the open YouTube page matches {value.what}. Nothing was opened. Ask the "
+            "user to say a few words of its title as it is written.",
+            spoken=f"I don't see {value.what} on the YouTube page.",
+        )
     # The same song, paused in a tab, plays on there. A song shown on the open YouTube page is
-    # clicked there. Only then is it searched for.
-    for key in ("resume", "pick"):
+    # clicked there. Else it is searched for on the page and clicked, as the user would.
+    for key in ("resume", "pick", "search_and_play"):
         try:
             done = await _open(context, "media", key=key, what=value.what)
         except (ToolError, UnclearResult):
@@ -571,6 +611,13 @@ OPEN_TOOLS = [
         "open_website", "Open a website",
         "Opens a website, such as YouTube or Google, in the browser of this computer.",
         OpenWebsite, open_website,
+    ),
+    Tool(
+        "control_page", "Use the YouTube page",
+        "On the open YouTube page: scroll, top, bottom, back, forward, refresh, full screen, skip "
+        "10 seconds, skip the ad, mute, captions, speed, play the first, second... video shown, or "
+        "play Shorts and move to the next or previous Short.",
+        Page, control_page,
     ),
     Tool(
         "play_on_youtube", "Play on YouTube",

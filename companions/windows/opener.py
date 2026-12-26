@@ -104,8 +104,15 @@ def open_website(url: str) -> str:
         try:
             if system.youtube_tab_go(url):
                 return "It was opened in the YouTube tab that was already open, not in a new tab."
+            reached = not system.youtube_is_open()
         except Exception:
-            pass  # a new window, as usual
+            reached = True  # a new window, as usual
+        if not reached:
+            # Never a second YouTube: the user wants the one that is open.
+            raise Refused(
+                "A1 could not reach the YouTube tab that is open, so nothing new was opened. Ask "
+                "the user to try again."
+            )
     browser = default_browser()
     flag = _NEW_WINDOW.get(Path(browser).name.lower()) if browser else None
     if flag:

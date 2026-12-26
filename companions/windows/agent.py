@@ -37,7 +37,7 @@ class Agent:
         )
         self.commands = {
             "open_app": self.open_app, "open_website": self.open_website,
-            "open_settings": self.open_settings, "open_folder": self.open_folder, "volume": self.volume, "media": self.media,
+            "open_settings": self.open_settings, "open_folder": self.open_folder, "volume": self.volume, "media": self.media, "page": self.page,
             "battery": self.battery, "brightness": self.brightness, "timer": self.timer,
             "write_note": self.write_note, "send_whatsapp": self.send_whatsapp,
             "draft_whatsapp": self.draft_whatsapp, "send_whatsapp_draft": self.send_whatsapp_draft,
@@ -126,6 +126,11 @@ class Agent:
         if key not in system.MEDIA_ACTIONS:
             raise Refused("This media key does not exist.")
         return system.media(key, what[:200])
+
+    def page(self, action: str, number: int = 1) -> str:
+        if action not in system.PAGE_ACTIONS:
+            raise Refused("A1 cannot do this on a page.")
+        return system.page(action, max(1, min(50, int(number))))
 
     def battery(self) -> str:
         return system.battery()

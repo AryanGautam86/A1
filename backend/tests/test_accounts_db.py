@@ -163,14 +163,19 @@ def test_log_in_and_out(client, mark):
     assert PASSWORD not in saved
 
 
-def test_unused_for_30_minutes_logs_out(client, mark, monkeypatch):
+def test_unused_for_an_hour_logs_out(client, mark, monkeypatch):
     asha = person(client, mark, "asha")
     assert client.post("/api/login/alive", headers=asha).status_code == 204
     assert client.get("/api/health", headers=asha).status_code == 200
-
-    # 31 minutes later, without use: the login has ended, also after a new start of A1.
-    later = module.time.time() + 31 * 60
     real = module.time
+
+    # 31 minutes without use: still logged in.
+    soon = real.time() + 31 * 60
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: soon, monotonic=real.monotonic))
+    assert client.get("/api/health", headers=asha).status_code == 200
+
+    # 61 minutes without use: the login has ended, also after a new start of A1.
+    later = soon + 30 * 60
     monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: later, monotonic=real.monotonic))
     assert client.get("/api/health", headers=asha).status_code == 401
     assert client.post("/api/login/alive", headers=asha).status_code == 401
@@ -187,7 +192,7 @@ def test_idle_session_in_database_is_refused(client, mark):
     token = asha["cookie"].split("=", 1)[1]
     client.portal.call(
         client.accounts.pool.execute,
-        "UPDATE sessions SET last_active = now() - interval '31 minutes' WHERE token_hash = $1",
+        "UPDATE sessions SET last_active = now() - interval '61 minutes' WHERE token_hash = $1",
         module._digest(token),
     )
     client.accounts._sessions.clear()  # as after a new start of A1

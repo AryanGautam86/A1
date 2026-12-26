@@ -48,7 +48,7 @@ export default function App() {
     }
   }, [loggedIn])
 
-  // 30 minutes without use end the login.
+  // An hour without use ends the login.
   useEffect(() => {
     if (!loggedIn) return
     return watchIdle(() => void leave())

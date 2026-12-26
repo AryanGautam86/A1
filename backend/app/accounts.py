@@ -26,7 +26,7 @@ log = logging.getLogger("uvicorn.error")
 
 DATA = BACKEND_DIR.parent / "data"
 SESSION_DAYS = 30
-IDLE_MINUTES = 30  # a login ends after this long without use
+IDLE_MINUTES = 60  # a login ends after this long without use
 IDLE = IDLE_MINUTES * 60
 TOUCH_EVERY = 60  # seconds between two writes of the time of use
 MAX_WRONG = 5
@@ -179,7 +179,7 @@ class Accounts:
         return found is not None and found[1] > now and found[2] > now - IDLE
 
     async def touch(self, token: str) -> bool:
-        """The person is using A1, so the login goes on for another 30 minutes."""
+        """The person is using A1, so the login goes on for another hour."""
         key = _digest(token)
         if not self.still_in(token):
             return False
