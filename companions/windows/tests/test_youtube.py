@@ -192,3 +192,38 @@ def test_a_mix_is_found_by_the_song_it_starts_with(monkeypatch):
         "Mix – Karan Aujla - For A Reason (Lyrics Video)": "https://www.youtube.com/watch?v=bbbbbbbbbbb&list=RDbbbbbbbbbbb",
     })
     assert starts[system.best_video("Panwadi song", list(starts))] == "Mix – Music of India"
+
+
+def test_scrolling_asks_the_page_itself():
+    import system
+
+    class Scroll:
+        VerticallyScrollable = True
+        calls = []
+
+        def Scroll(self, h, v, waitTime=0):
+            self.calls.append(v)
+
+        def SetScrollPercent(self, h, v, waitTime=0):
+            self.calls.append(("to", v))
+
+    class Page:
+        scroll = Scroll()
+
+        def GetScrollPattern(self):
+            return self.scroll
+
+    page = Page()
+    assert system._scroll(page, "scroll_down", 2) == "Scrolled down."
+    assert system._scroll(page, "bottom") == "At the bottom of the page."
+    assert len(Scroll.calls) == 3 and Scroll.calls[-1] == ("to", 100)
+
+
+def test_a_page_that_cannot_scroll_falls_back_to_keys():
+    import system
+
+    class Page:
+        def GetScrollPattern(self):
+            raise RuntimeError
+
+    assert system._scroll(Page(), "scroll_up") == ""

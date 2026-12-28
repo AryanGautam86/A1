@@ -618,6 +618,9 @@ def page(action: str, number: int = 1) -> str:
     document = _focus_page(window)
     if document is None:  # never keys for another website
         return "A1 could not find the YouTube page."
+    if action in ("scroll_down", "scroll_up") and "/shorts" in _address(document):
+        # On Shorts, scrolling is moving to the next or the previous Short.
+        action = "next_short" if action == "scroll_down" else "previous_short"
     if action in ("next_short", "previous_short"):
         if "/shorts" not in _address(document):
             return "The YouTube page is not showing Shorts. Say: play Shorts."
@@ -638,9 +641,39 @@ def page(action: str, number: int = 1) -> str:
         return found
     if action == "skip_ad":
         return _skip_ad(document)
+    if action in _SCROLLS:
+        done = _scroll(document, action, number)
+        if done:
+            return done
     keys, done = PAGE_KEYS[action]
     _press(*keys)
     return done
+
+
+_SCROLLS = ("scroll_down", "scroll_up", "top", "bottom")
+
+
+def _scroll(document, action: str, number: int = 1) -> str:
+    """Scrolls the YouTube page itself, as the user's mouse wheel would. YouTube ignores the
+    Page Down key that A1 sends, so the page is asked directly. Gives "" when it cannot."""
+    import uiautomation as auto
+
+    try:
+        scroll = document.GetScrollPattern()
+        if not scroll.VerticallyScrollable:
+            return ""
+        if action == "top":
+            scroll.SetScrollPercent(-1, 0, waitTime=0)  # -1: no sideways change
+        elif action == "bottom":
+            scroll.SetScrollPercent(-1, 100, waitTime=0)
+        else:
+            step = auto.ScrollAmount.LargeIncrement if action == "scroll_down" else auto.ScrollAmount.LargeDecrement
+            for _ in range(max(1, min(number, 10))):
+                scroll.Scroll(auto.ScrollAmount.NoAmount, step, waitTime=0)
+                time.sleep(0.15)
+    except Exception:
+        return ""
+    return PAGE_KEYS[action][1]
 
 
 def _move_short(document, forward: bool, keys: bool = True) -> None:

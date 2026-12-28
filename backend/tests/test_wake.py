@@ -257,3 +257,49 @@ def test_the_minute_starts_when_a1_has_answered():
 
     asyncio.run(main_())
     assert [e["text"] for e in events if e["type"] == "command"] == ["tell me a story.", "Stop."]
+
+
+def timeline(script, heard, said):
+    """Like `talk`, but each step is (seconds, speech, A1 talks)."""
+    events, sent = [], []
+    heard, said = iter(heard), iter(said)
+
+    async def read(sound):
+        return next(heard, "")
+
+    async def understand(audio):
+        sent.append(1)
+        return next(said, "")
+
+    async def send(event):
+        events.append(event)
+
+    async def main_():
+        listener = Listener(lambda window: False, read, understand, send)
+        for seconds, speech, talks in script:
+            if talks != listener.a1_talks:
+                listener.talks(talks)
+            listener.speaking = lambda window, speech=speech: speech
+            await listener.feed(np.zeros(int(seconds * RATE / WINDOW) * WINDOW, np.float32))
+
+    asyncio.run(main_())
+    return [e["text"] for e in events if e["type"] == "command"], sent
+
+
+def test_right_after_a1_answers_no_name_is_needed():
+    # A1's own voice is still heard for a moment after it stops: that must not count as a song.
+    commands, _ = timeline(
+        [(1, False, False), (2, True, False), (2, False, False), (3, True, True), (0.4, True, False),
+         (1.5, False, False), (1.5, True, False), (2, False, False)],
+        heard=["A1 next short"], said=["A1, next short.", "Go back."],
+    )
+    assert commands == ["next short.", "Go back."]
+
+
+def test_a_song_that_goes_on_after_a1_answers_is_never_sent():
+    commands, sent = timeline(
+        [(1, False, False), (2, True, False), (2, False, False), (3, True, True), (20, True, False),
+         (0.5, False, False), (1.5, True, False), (2, False, False)],
+        heard=["A1 play Kesariya"], said=["A1, play Kesariya.", "la la"],
+    )
+    assert commands == ["play Kesariya."] and len(sent) == 1

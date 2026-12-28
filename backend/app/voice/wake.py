@@ -184,7 +184,8 @@ class Listener:
     PATIENCE = 6.0  # seconds to wait for a request after the name
     LONGEST = 30.0
     AWAKE = 60.0  # after the name, a request or A1's answer, the next request needs no name this long
-    AWAKE_LONGEST = 8.0  # a request without the name that goes on longer is a song, not the user
+    AWAKE_LONGEST = 8.0
+    TAIL = 2.0  # sound that stops this soon after A1 stopped talking was A1's own voice  # a request without the name that goes on longer is a song, not the user
 
     def __init__(
         self,
@@ -217,6 +218,7 @@ class Listener:
         self.checked = 0
         self.silent = 0
         self.patience = 0
+        self.tail = 0  # windows in which sound after A1 stopped may still be its own voice
 
     def expect_answer(self) -> None:
         """A1 asked a question, so the answer needs no name."""
@@ -230,6 +232,7 @@ class Listener:
         if not on and self.sound and not self.called:
             # The sound goes on without A1, such as a song: keep watching it for the name.
             self.ignore, self.checked = True, 0
+            self.tail = self._windows(self.TAIL)
 
     def forget(self) -> None:
         self.recent.clear()
@@ -244,7 +247,9 @@ class Listener:
 
     async def _step(self, window: np.ndarray, speech: bool) -> None:
         self.recent.append(window)
-        if self.ignore:
+        if self.ignore and self.tail:
+            self.tail -= 1  # not yet known whether this is a song or the end of A1's voice
+        elif self.ignore:
             self.music = self._windows(self.MUSIC)
         elif self.music:
             self.music -= 1
@@ -256,6 +261,8 @@ class Listener:
             if self.sound and (not self.ignore or self.checked >= self._windows(0.3)):
                 await self._check()  # a short call, such as just "A1", or the end of a song's line
             if not self.called:
+                if self.ignore and self.tail:
+                    self.music = 0  # it stopped soon after A1: A1's own voice, not a song
                 self._wait()
         else:
             if not self.sound and self.awake and not self.a1_talks and not self.music:
