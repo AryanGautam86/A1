@@ -230,3 +230,15 @@ export const transcribe = (audio: Blob) =>
     headers: { 'Content-Type': audio.type },
     body: audio,
   })
+
+/** Apps mode: where apps open ("here": this computer), and which apps there are. */
+export type AppList = { where: 'here' | 'laptop' | 'offline' | 'none'; name: string | null; apps: string[] }
+
+export const getApps = () => request<AppList>('/api/apps')
+
+export const openApp = (name: string) =>
+  request<{ text: string }>('/api/apps/open', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })

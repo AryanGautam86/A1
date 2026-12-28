@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.accounts import Accounts
 from app.api.admin import router as admin_router
+from app.api.apps import router as apps_router
 from app.api.agents import router as agents_router
 from app.api.chat import router as chat_router
 from app.api.connections import router as connections_router
@@ -101,7 +102,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=get_settings().hosts)
 for router in (
     login_router, health_router, chat_router, voice_router, memory_router, files_router,
     connections_router, devices_router, agents_router, admin_router, events_router,
-    feedback_router, profile_router,
+    feedback_router, profile_router, apps_router,
 ):
     app.include_router(router, prefix="/api")
 if PAGE_FOLDER.is_dir():

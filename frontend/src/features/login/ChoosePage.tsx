@@ -4,7 +4,7 @@ import HowToUse from './HowToUse'
 import SendFeedback from '../feedback/SendFeedback'
 import AccountCorner from '../account/AccountCorner'
 
-export type Mode = 'voice' | 'normal'
+export type Mode = 'voice' | 'normal' | 'apps'
 
 type Props = { name?: string; onChoose: (mode: Mode) => void; onLogOut: () => Promise<void> }
 
@@ -54,6 +54,19 @@ export default function ChoosePage({ name, onChoose, onLogOut }: Props) {
             <span>Memory</span>
           </span>
           <span className="go" aria-hidden="true">Open chat →</span>
+        </button>
+        <button type="button" className="apps-choice" data-track="choose:apps" onClick={() => onChoose('apps')}>
+          <span className="choice-icon" aria-hidden="true">
+            <span className="app-dots"><i /><i /><i /><i /></span>
+          </span>
+          <strong>Apps mode</strong>
+          <span>All your apps and websites in one place. Click one to open it.</span>
+          <span className="examples" aria-hidden="true">
+            <span>YouTube</span>
+            <span>JioHotstar</span>
+            <span>Chrome</span>
+          </span>
+          <span className="go" aria-hidden="true">Open apps →</span>
         </button>
       </div>
       <p className="switch-hint">You can switch between them any time.</p>
