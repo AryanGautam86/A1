@@ -24,6 +24,11 @@ const SITE_GROUPS: [string, [string, string][]][] = [
     ['WhatsApp Web', 'https://web.whatsapp.com'], ['Telegram', 'https://web.telegram.org'],
     ['Discord', 'https://discord.com/app'], ['Google Meet', 'https://meet.google.com'], ['Zoom', 'https://zoom.us'],
   ]],
+  ['Email', [
+    ['Gmail', 'https://mail.google.com'], ['Outlook', 'https://outlook.live.com'], ['Yahoo Mail', 'https://mail.yahoo.com'],
+    ['Proton Mail', 'https://mail.proton.me'], ['Zoho Mail', 'https://mail.zoho.in'], ['iCloud Mail', 'https://www.icloud.com/mail'],
+    ['Rediffmail', 'https://mail.rediff.com'],
+  ]],
   ['Movies and TV', [
     ['YouTube', 'https://www.youtube.com'], ['JioHotstar', 'https://www.hotstar.com'], ['Netflix', 'https://www.netflix.com'],
     ['Prime Video', 'https://www.primevideo.com'], ['SonyLIV', 'https://www.sonyliv.com'], ['ZEE5', 'https://www.zee5.com'],
@@ -61,7 +66,7 @@ const SITE_GROUPS: [string, [string, string][]][] = [
     ['ESPNcricinfo', 'https://www.espncricinfo.com'],
   ]],
   ['Work and study', [
-    ['Gmail', 'https://mail.google.com'], ['Outlook', 'https://outlook.live.com'], ['Google Drive', 'https://drive.google.com'],
+    ['Google Drive', 'https://drive.google.com'],
     ['Google Docs', 'https://docs.google.com'], ['Microsoft 365', 'https://www.office.com'], ['Canva', 'https://www.canva.com'],
     ['Notion', 'https://www.notion.so'], ['GitHub', 'https://github.com'], ['Wikipedia', 'https://www.wikipedia.org'],
     ['Google Translate', 'https://translate.google.com'], ['Coursera', 'https://www.coursera.org'],
@@ -73,10 +78,11 @@ const SITES: Site[] = SITE_GROUPS.flatMap(([group, sites]) => sites.map(([name, 
 // The apps of the user's computer, in groups by their names. The first group that matches.
 const APP_GROUPS: [string, RegExp][] = [
   ['Browsers', /\b(chrome|chromium|edge|firefox|brave|opera|vivaldi|browser|tor)\b/i],
+  ['Email', /outlook|\bmail\b|gmail|thunderbird|mailbird|em client|proton/i],
   ['Social and chat', /whatsapp|telegram|discord|instagram|facebook|messenger|snapchat|signal|skype|teams|zoom|slack|phone link|linkedin|\bx\b/i],
   ['Movies, music and photos', /netflix|prime video|hotstar|spotify|vlc|media player|films|movies|music|photos|camera|clipchamp|itunes|youtube|sound recorder|kodi|obs/i],
   ['Gaming', /xbox|steam|epic games|game|minecraft|roblox|valorant|riot|ubisoft|\bea\b|battle\.net|gog|solitaire|chess/i],
-  ['Office and work', /\bword\b|excel|powerpoint|outlook|onenote|office|acrobat|pdf|mail|calendar|to do|notepad|sticky notes|whiteboard|onedrive|dropbox|drive|notion|evernote|canva|paint|snipping|calculator|clock|xps/i],
+  ['Office and work', /\bword\b|excel|powerpoint|onenote|office|acrobat|pdf|calendar|to do|notepad|sticky notes|whiteboard|onedrive|dropbox|drive|notion|evernote|canva|paint|snipping|calculator|clock|xps/i],
   ['Developer tools', /visual studio|code|python|idle|pycharm|node|git|docker|java|android studio|intellij|mingw|sdk|terminal|powershell|postman|application verifier|gpuview|performance (analyzer|recorder)|app cert kit/i],
   ['System and settings', /settings|control panel|task manager|file explorer|disk|defragment|recovery|backup|diagnostic|system|resource monitor|odbc|iscsi|magnifier|narrator|keyboard|voice access|live captions|character map|remote|quick assist|steps recorder|store|update|driver|hp|intel|security|feedback|get help|get started|7-zip|winrar|ultraviewer|wireless display/i],
 ]
