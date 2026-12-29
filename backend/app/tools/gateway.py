@@ -30,6 +30,12 @@ Send = Callable[[dict], Awaitable[None]]
 Delegate = Callable[[Delegation, UUID], Awaitable[None]]
 
 TOOL_TIMEOUT = 30
+# Actions of the always-allowed tools that cut the internet or lose work. After A1 has read an
+# email, file or web page, they need approval like everything else, because that text could ask for them.
+HARMFUL_ACTIONS = {
+    "switch_setting": {"wifi_off", "airplane_on", "bluetooth_off", "disconnect_device", "connect_wifi"},
+    "control_browser": {"close_tab"},
+}
 MAX_RESULT_CHARS = 6000
 
 
@@ -97,7 +103,10 @@ class Gateway:
             await self._show(call_id, send)
             return ""
 
-        risk = effective_risk(risk, saw_untrusted and call.name not in self.session_tools)
+        harmful = str(call.input.get("action", "")) in HARMFUL_ACTIONS.get(call.name, ()) \
+            if isinstance(call.input, dict) else False
+        exempt = call.name in self.session_tools and not harmful
+        risk = effective_risk(risk, saw_untrusted and not exempt)
         try:
             value = tool.input_model.model_validate(call.input)
         except ValidationError as error:

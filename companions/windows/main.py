@@ -178,16 +178,29 @@ class Window:
 
         def work() -> None:
             try:
-                token = pair(code, server)
-                self.settings.server = server
-                self.settings.token = token
-                self.inbox.put(lambda: self.message.configure(text=""))
-                self.link.wake()
+                token, account = pair(code, server)
+                self.inbox.put(lambda: self._confirm(server, token, account))
             except Refused as error:
                 text = str(error)
                 self.inbox.put(lambda: self.message.configure(text=text))
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _confirm(self, server: str, token: str, account: str) -> None:
+        """Somebody could give you their own code. Only link to your own A1."""
+        whose = account or "an A1 account"
+        if not messagebox.askyesno(
+            "Link this laptop?",
+            f"This code belongs to {whose}.\n\nLink this laptop to it? That A1 will be able to "
+            "open apps and control this laptop when asked. Say No if this is not your own account.",
+            parent=self.root,
+        ):
+            self.message.configure(text="Not linked.")
+            return
+        self.settings.server = server
+        self.settings.token = token
+        self.message.configure(text="")
+        self.link.wake()
 
     def _ask_browser(self) -> None:
         """Asked once, when the program is first used. It can be changed at any time below."""

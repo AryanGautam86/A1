@@ -30,3 +30,13 @@ def no_real_windows(monkeypatch):
     import system
 
     monkeypatch.setattr(system, "_windows", lambda: [])
+
+
+@pytest.fixture(autouse=True)
+def fresh_try_limits():
+    """Each test starts with no tries counted, as if it came from a new address."""
+    from app.api import guard
+
+    for limits in guard.TRIES.values():
+        for limit in limits:
+            limit._times.clear()

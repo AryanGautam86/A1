@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.accounts import SESSION_DAYS, AccountError, Accounts, Person
+from app.api.guard import address
 from app.api.security import require_allowed_origin
 from app.config import get_settings
 from app.visits import facts
@@ -18,6 +19,7 @@ from app.visits import facts
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/login", dependencies=[Depends(require_allowed_origin)])
 COOKIE = "a1_session"
+KNOWN = "a1_known"  # this browser has logged in to the account before (see Accounts.log_in)
 
 # Everything else under /api needs a login, so a new page is protected even if nobody thinks about it.
 OPEN = {
@@ -45,7 +47,7 @@ class RequireLogin:
         state = scope["app"].state
         accounts: Accounts | None = state.logins
         token = HTTPConnection(scope).cookies.get(COOKIE)
-        home, status, detail = None, 401, "Please log in."
+        home, person, status, detail = None, None, 401, "Please log in."
         if token and accounts is None:
             status, detail = 503, NOT_READY
         elif token:
@@ -72,7 +74,11 @@ class RequireLogin:
             return message
 
         scope["state"] = {**scope.get("state", {}), "home": home}
-        await self.app(scope, receive_if_in if scope["type"] == "websocket" else receive, send)
+        if scope["type"] == "websocket":
+            async with state.homes.hold(person.id):  # an open page keeps the home awake
+                await self.app(scope, receive_if_in, send)
+        else:
+            await self.app(scope, receive, send)
 
 
 def _accounts(request: Request) -> Accounts:
@@ -158,9 +164,14 @@ async def _note_visit(accounts: Accounts, request: Request, person: Person, kind
 
 async def _welcome(accounts: Accounts, response: Response, token: str, person: Person) -> dict:
     # The page's own code cannot read this cookie, and other websites cannot use it.
+    secure = get_settings().public_host is not None
     response.set_cookie(
         COOKIE, token, max_age=SESSION_DAYS * 86400, path="/api", httponly=True, samesite="strict",
-        secure=get_settings().public_host is not None
+        secure=secure
+    )
+    response.set_cookie(
+        KNOWN, accounts.known_browser(person.email), max_age=365 * 86400, path="/api/login",
+        httponly=True, samesite="strict", secure=secure,
     )
     return {"user": await _me(accounts, person)}
 
@@ -188,7 +199,10 @@ async def sign_up(body: SignUp, accounts: MyAccounts, request: Request, response
 @router.post("")
 async def log_in(body: LogIn, accounts: MyAccounts, request: Request, response: Response) -> dict:
     try:
-        found = await accounts.log_in(body.email, body.password.get_secret_value())
+        found = await accounts.log_in(
+            body.email, body.password.get_secret_value(), address(request.scope),
+            request.cookies.get(KNOWN, ""),
+        )
     except AccountError as error:
         raise HTTPException(401, str(error)) from error
     await _note_visit(accounts, request, found[1], "login", body)

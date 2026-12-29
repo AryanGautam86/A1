@@ -6,6 +6,7 @@ Everything needed to continue is in the database, so waiting survives a restart.
 """
 
 import asyncio
+import contextlib
 import logging
 import re
 from collections.abc import Awaitable, Callable, Coroutine
@@ -66,10 +67,25 @@ class Runner:
     # Outside accounts by name. Each has `connected`.
     accounts: dict[str, Any] = field(default_factory=dict)
     usage: UsageStore | None = None
+    # chat: (lock, turns using or waiting for it)
+    _chat_locks: dict[UUID, list] = field(default_factory=dict, repr=False)
 
     @property
     def laptop(self) -> Laptop | None:
         return self.accounts.get("laptop")
+
+    @contextlib.asynccontextmanager
+    async def chat_lock(self, conversation_id: UUID):
+        """Turns of one chat wait for each other. The lock is forgotten when nobody needs it."""
+        entry = self._chat_locks.setdefault(conversation_id, [asyncio.Lock(), 0])
+        entry[1] += 1
+        try:
+            async with entry[0]:
+                yield
+        finally:
+            entry[1] -= 1
+            if entry[1] == 0:
+                del self._chat_locks[conversation_id]
 
     async def message(
         self,

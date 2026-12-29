@@ -14,6 +14,7 @@ that was interrupted.
 """
 
 import asyncio
+import contextlib
 import logging
 import re
 from typing import Annotated, Any, Literal
@@ -22,7 +23,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
 
-from app.api.security import origin_allowed, require_allowed_origin
+from app.api.security import on_this_computer, origin_allowed, require_allowed_origin
 from app.core.runner import Runner, Send
 from app.guardrails.redact import redact
 
@@ -99,10 +100,12 @@ class Browser:
         self.socket = socket
         self.turn = turn
         self.waiting: dict[str, asyncio.Future] = {}
-        client = socket.client.host if socket.client else ""
-        self.on_this_computer = client in ("127.0.0.1", "::1", "localhost")
+        self.on_this_computer = on_this_computer(socket)
+        self.conversations: set[str] = set()  # the chats this page started or used
 
     async def __call__(self, event: dict) -> None:
+        if event.get("type") == "conversation":
+            self.conversations.add(str(event.get("id")))
         await self.socket.send_json({**event, "turn": self.turn})
 
     async def _ask(self, event: dict, seconds: float) -> Any:
@@ -268,8 +271,15 @@ async def chat(socket: WebSocket) -> None:
         if runner is None:
             await send({"type": "error", "message": "A1 is not ready. Check backend/.env."})
             return
+        chat = getattr(message, "conversation_id", None)
+        if chat is not None:
+            send.conversations.add(str(chat))
+        # One answer at a time in a chat, even when it is open in two tabs, so the
+        # history stays in order and a laptop step does not run twice.
+        lock = runner.chat_lock(chat) if chat is not None else contextlib.nullcontext()
         try:
-            await handle(runner, message, send)
+            async with lock:
+                await handle(runner, message, send)
         except WebSocketDisconnect:
             pass
         except Exception:
@@ -300,12 +310,16 @@ async def chat(socket: WebSocket) -> None:
                 continue
             await stop()
             if not isinstance(message, StopIn):
+                seen = browser.conversations if browser else set()
                 browser = Browser(socket, message.turn)
+                browser.conversations |= seen
                 task = asyncio.create_task(reply(message, browser))
     except WebSocketDisconnect:
         pass
     finally:
         runner = socket.state.home.runner
-        if runner and runner.laptop:
+        control = runner.laptop.control if runner and runner.laptop else None
+        # Only what this page started: another open tab may be using the laptop.
+        if control and browser and str(control.conversation_id) in browser.conversations:
             await runner.laptop.stop("A1's page was closed")
         await stop()

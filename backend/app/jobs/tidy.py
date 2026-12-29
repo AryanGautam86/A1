@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -16,6 +17,7 @@ from app.tools.gateway import Gateway
 log = logging.getLogger("uvicorn.error")
 
 POLL_SECONDS = 15
+MERGE_EVERY = 7 * 24 * 3600  # once a week, facts that say the same thing become one
 SUMMARISE_AFTER_CHARS = 9000  # shorter than the limit in core/context.py
 KEEP_TURNS = 4
 MAX_READ_CHARS = 12_000
@@ -39,6 +41,17 @@ class Tidier:
     llm: LLM
     agents: dict[str, Agent]
     usage: UsageStore | None = None
+    merged_at: float | None = None
+
+    async def merge_weekly(self) -> None:
+        """Soon after A1 starts, then once a week. It is only the database: no AI is asked."""
+        now = time.monotonic()
+        if self.merged_at is not None and now - self.merged_at < MERGE_EVERY:
+            return
+        self.merged_at = now
+        merged = await self.memories.merge_same()
+        if merged:
+            log.info("Merged %d memories that said the same thing", merged)
 
     async def run_forever(self) -> None:
         await self.jobs.recover()
@@ -49,6 +62,7 @@ class Tidier:
                 while not over and (job := await self.jobs.take()):
                     await self._run_job(*job)
                 await self.memories.add_missing_vectors()
+                await self.merge_weekly()
             except Exception as error:
                 log.warning("Background work paused: %s", type(error).__name__)
             await asyncio.sleep(POLL_SECONDS)

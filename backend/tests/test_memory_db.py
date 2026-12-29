@@ -209,3 +209,41 @@ def test_daily_limits_and_switched_off_agents():
         assert await world.runner.usage.switched_off() == set()
 
     with_world(test)
+
+
+def test_weekly_merge_keeps_one_of_the_same_fact():
+    async def test(world):
+        memories, tidier = setup(world)
+
+        async def put(text, importance=3):
+            # As if saved long ago, before the check for the same fact.
+            await world.pool.execute(
+                "INSERT INTO memories (user_id, kind, content, embedding, importance) "
+                "VALUES ($1, 'fact', $2, $3::vector, $4)",
+                world.store.user_id, text, await WordVectors().embed(text), importance,
+            )
+
+        await put("The user likes tea", importance=5)
+        await put("The user really enjoys tea")
+        await put("The user does not like tea anymore")  # an opposite stays
+        await put("The user has lived in Pune since 2019")
+        await put("The user has lived in Pune since 2021")  # another number stays
+        await put("The user likes coffee")
+        assert await memories.count() == 6
+
+        await tidier.merge_weekly()
+        assert await contents(memories) == [
+            "The user does not like tea anymore", "The user has lived in Pune since 2019",
+            "The user has lived in Pune since 2021", "The user likes coffee", "The user really enjoys tea",
+        ]
+        kept = await world.pool.fetchval(
+            "SELECT importance FROM memories WHERE user_id = $1 AND content = 'The user really enjoys tea'",
+            world.store.user_id,
+        )
+        assert kept == 5 and await memories.count() == 5
+        # Not again before a week has passed.
+        await put("The user loves tea")
+        await tidier.merge_weekly()
+        assert await memories.count() == 6
+
+    with_world(test)

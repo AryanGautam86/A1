@@ -116,6 +116,7 @@ def test_two_people_never_see_each_other(client, mark):
         # The laptop program is linked to the person whose code was typed.
         linked = client.post("/api/devices/pair", json={"code": code, "name": "Asha's laptop"})
         assert linked.status_code == 200
+        assert linked.json()["account"] == "asha (as***@a1.invalid)"  # shown before linking
         assert client.get("/api/connections", headers=asha).json()["laptop"]["linked"] is True
         assert client.get("/api/connections", headers=ravi).json()["laptop"]["linked"] is False
         key = {"authorization": f"Bearer {linked.json()['token']}"}

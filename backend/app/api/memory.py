@@ -31,6 +31,14 @@ async def list_memories(memories: Memories) -> list[dict]:
     return await memories.all()
 
 
+@router.get("/count")
+async def count_memories(memories: Memories) -> dict:
+    """How full the memory is, for the Memory page."""
+    from app.memory.store import ROOM
+
+    return {"count": await memories.count(), "room": ROOM}
+
+
 @router.put("/{memory_id}", status_code=204)
 async def edit_memory(memory_id: UUID, change: Correction, memories: Memories) -> None:
     if HIDDEN in redact(change.content):

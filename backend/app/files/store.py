@@ -24,6 +24,8 @@ from app.memory.embed import Embedder
 log = logging.getLogger("uvicorn.error")
 FILES_DIR = BACKEND_DIR.parent / "data" / "files"
 MAX_BYTES = 50 * 1024 * 1024
+MAX_FILES = 50  # for each person, so that nobody can fill the disk and the database
+MAX_TOTAL = 500 * 1024 * 1024
 TYPES = {
     "csv": "text/csv",
     "tsv": "text/tab-separated-values",
@@ -57,6 +59,7 @@ class FileStore:
         self.folder = folder
         self.files: list[dict] = []  # newest first
         self._adding = asyncio.Lock()
+        self.receiving = asyncio.Semaphore(2)  # uploads of one person at the same time
 
     async def load(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -119,10 +122,14 @@ class FileStore:
             for file in self.files:
                 if file["sha256"] == sha256:
                     return file
+            size = upload.stat().st_size
+            if len(self.files) >= MAX_FILES:
+                raise FileError(f"You have {MAX_FILES} files, the most A1 keeps. Delete one first.")
+            if sum(f.get("size") or 0 for f in self.files) + size > MAX_TOTAL:
+                raise FileError("Your files would use more than 500 MB. Delete some first.")
             file_id = uuid4()
             original = self.folder / f"{file_id}.{kind}"
             database = self.folder / f"{file_id}.duckdb"
-            size = upload.stat().st_size
             try:
                 pieces: list[tuple[int, str]] = []
                 if kind == "pdf":

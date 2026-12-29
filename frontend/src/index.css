@@ -1176,3 +1176,10 @@ i.avatar.large { width: 2.75rem; height: 2.75rem; font-size: 1rem; }
 .ask-permission p { display: grid; gap: 0.25rem; flex: 1 1 22rem; margin: 0; }
 .ask-permission span { font-size: 0.9rem; color: light-dark(#3b4252, #c9cfda); }
 .ask-permission div { display: flex; gap: 0.5rem; }
+
+/* ---------- How full the memory is ---------- */
+.memory-fill { display: grid; gap: 0.4rem; max-width: 28rem; margin: 0.5rem 0 1rem; }
+.memory-fill-text { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.95rem; }
+.memory-fill-text span, .memory-fill small { color: light-dark(#59606d, #a9b0bd); }
+.memory-fill-bar { height: 0.5rem; border-radius: 999px; overflow: hidden; background: light-dark(#e5e7eb, #262a33); }
+.memory-fill-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22c55e, #f5b301); }

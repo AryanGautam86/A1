@@ -131,7 +131,8 @@ def main() -> int:
     import uvicorn
 
     threading.Thread(target=open_when_ready, daemon=True).start()
-    uvicorn.run("app.main:app", host="127.0.0.1", port=PORT, log_level="warning")
+    uvicorn.run("app.main:app", host="127.0.0.1", port=PORT, log_level="warning",
+                ws_max_size=4 * 1024 * 1024)
     return 0
 
 

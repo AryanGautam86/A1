@@ -1,6 +1,7 @@
 """Links the laptop program, and its connection."""
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import RedirectResponse
@@ -50,10 +51,26 @@ async def pair(body: Pairing, request: Request) -> dict[str, str]:
         raise HTTPException(403, "Only the laptop program can do this.")
     if request.app.state.homes is None:
         raise HTTPException(503, "A1 is not ready. Check backend/.env.")
+    homes = request.app.state.homes
     try:
-        return {"token": await request.app.state.homes.pair_laptop(body.code, body.name)}
+        token = await homes.pair_laptop(body.code, body.name)
     except ConnectError as error:
         raise HTTPException(400, str(error)) from error
+    # The program shows whose A1 this is and asks first, so nobody can link somebody else's
+    # laptop to their own account by giving them a code.
+    owner = await homes.pool.fetchrow(
+        "SELECT u.display_name, u.email FROM devices d JOIN users u ON u.id = d.user_id "
+        "WHERE d.id = $1", UUID(token.partition(".")[0]),
+    )
+    return {"token": token, "account": _account(owner)}
+
+
+def _account(owner) -> str:
+    if owner is None:
+        return ""
+    user, _, domain = (owner["email"] or "").partition("@")
+    hidden = f"{user[:2]}***@{domain}" if domain else ""
+    return " ".join(part for part in (owner["display_name"] or "", f"({hidden})" if hidden else "") if part)
 
 
 @router.delete("", status_code=204, dependencies=protected)
@@ -86,8 +103,9 @@ async def connection(socket: WebSocket) -> None:
     laptop.attach(send)
     home.laptop_socket = socket
     try:
-        while True:
-            await laptop.receive(await socket.receive_text())
+        async with homes.hold(laptop.user_id):
+            while True:
+                await laptop.receive(await socket.receive_text())
     except (WebSocketDisconnect, RuntimeError, ValueError, KeyError):
         pass
     finally:

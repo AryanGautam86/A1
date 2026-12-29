@@ -22,6 +22,7 @@ from app.api.feedback import router as feedback_router
 from app.api.profile import router as profile_router
 from app.api.devices import router as devices_router
 from app.api.files import router as files_router
+from app.api.guard import Guard
 from app.api.health import router as health_router
 from app.api.login import RequireLogin
 from app.api.login import router as login_router
@@ -99,6 +100,7 @@ app = FastAPI(title="A1", lifespan=lifespan, openapi_url=None)
 # The last one added runs first.
 app.add_middleware(RequireLogin)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=get_settings().hosts)
+app.add_middleware(Guard)
 for router in (
     login_router, health_router, chat_router, voice_router, memory_router, files_router,
     connections_router, devices_router, agents_router, admin_router, events_router,

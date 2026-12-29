@@ -262,3 +262,6 @@ export const setPermission = (computer_control: boolean) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ computer_control }),
   })
+
+/** How full the memory is: saved facts, and the room shown on the Memory page. */
+export const getMemoryCount = () => request<{ count: number; room: number }>('/api/memories/count')

@@ -32,6 +32,14 @@ TOUCH_EVERY = 60  # seconds between two writes of the time of use
 MAX_WRONG = 5
 WAIT_SECONDS = 60
 CODE_SECONDS = 10 * 60
+# Wrong passwords for one email from everywhere together. Past this, only a browser that has
+# logged in to the account before may try, so a stranger can neither keep guessing nor lock
+# the owner out. A reset code by email always works too.
+MAX_WRONG_ANYWHERE = 20
+ANYWHERE_SECONDS = 15 * 60
+MAX_WAITING = 10  # password checks waiting at once; more is a flood, not people logging in
+UNKNOWN_SECONDS = 60  # a wrong session cookie is not looked up again for this long
+CODE_GAP = 60  # seconds before the same email can get another code, so nobody fills a mailbox
 
 
 class AccountError(Exception):
@@ -78,9 +86,12 @@ class Accounts:
         self.old_login = folder / "login.json"
         # token hash: (person, end of the login, last use, last write of the last use)
         self._sessions: dict[str, tuple[Person, float, float, float]] = {}
-        self._tries: dict[str, _Tries] = {}
+        self._tries: dict[str, _Tries] = {}  # "email|address", or "change|person" for a new password
+        self._wrong: dict[str, list[float]] = {}  # email: times of wrong passwords from anywhere
         self._codes: dict[str, _Code] = {}
         self._scrambling = asyncio.Semaphore(2)  # each needs 32 MB of memory
+        self._waiting = 0
+        self._unknown: dict[str, float] = {}  # token hash: when it was found wrong
         self._sending: set[asyncio.Task] = set()
 
     @property
@@ -89,16 +100,24 @@ class Accounts:
 
     # ---------- Passwords ----------
 
+    async def _scramble(self, password: str, salt: bytes) -> str:
+        if self._waiting >= MAX_WAITING:
+            raise AccountError("A1 is very busy right now. Try again in a minute.")
+        self._waiting += 1
+        try:
+            async with self._scrambling:
+                return await asyncio.to_thread(_scramble, password, salt)
+        finally:
+            self._waiting -= 1
+
     async def _hash(self, password: str) -> str:
         salt = secrets.token_bytes(16)
-        async with self._scrambling:
-            return f"{salt.hex()}${await asyncio.to_thread(_scramble, password, salt)}"
+        return f"{salt.hex()}${await self._scramble(password, salt)}"
 
     async def _matches(self, password: str, saved: str | None) -> bool:
         # An unknown person takes just as long, so that the time does not tell who has an account.
         salt, _, wanted = (saved or f"{'00' * 16}$").partition("$")
-        async with self._scrambling:
-            found = await asyncio.to_thread(_scramble, password, bytes.fromhex(salt))
+        found = await self._scramble(password, bytes.fromhex(salt))
         return hmac.compare_digest(found, wanted)
 
     # ---------- Sign up and log in ----------
@@ -133,39 +152,66 @@ class Accounts:
         except (OSError, ValueError, KeyError):
             return False
 
-    async def log_in(self, email: str, password: str) -> tuple[str, Person]:
-        tries = self._tries.setdefault(email, _Tries())
+    def known_browser(self, email: str) -> str:
+        """Kept by a browser after it logged in to this account. Not a login by itself."""
+        secret = self.settings.database_url.get_secret_value() if self.settings.database_url else ""
+        key = hashlib.sha256(f"a1 known browser|{secret}".encode()).digest()
+        return hmac.new(key, email.encode(), hashlib.sha256).hexdigest()
+
+    def _counted(self, key: str) -> _Tries:
+        """One more try. Counted before the slow check, so that many tries at once do not help."""
+        tries = self._tries.setdefault(key, _Tries())
         wait = tries.blocked_until - time.monotonic()
         if wait > 0:
             raise AccountError(f"Too many wrong passwords. Try again in {int(wait) + 1} seconds.")
-        # Counted before the slow check, so that many tries at once do not help.
         tries.wrong += 1
         if tries.wrong >= MAX_WRONG:
             tries.wrong, tries.blocked_until = 0, time.monotonic() + WAIT_SECONDS
+        return tries
+
+    def _wrong_anywhere(self, email: str, now: float) -> list[float]:
+        times = [t for t in self._wrong.get(email, []) if t > now - ANYWHERE_SECONDS]
+        if times:
+            self._wrong[email] = times
+        else:
+            self._wrong.pop(email, None)
+        return times
+
+    async def log_in(
+        self, email: str, password: str, address: str = "", known: str = ""
+    ) -> tuple[str, Person]:
+        """Wrong passwords slow down only the place they come from, so nobody can lock the
+        owner out by typing wrong passwords for their email."""
+        now = time.monotonic()
+        trusted = bool(known) and hmac.compare_digest(known, self.known_browser(email))
+        if not trusted and len(self._wrong_anywhere(email, now)) >= MAX_WRONG_ANYWHERE:
+            raise AccountError(
+                "Too many wrong passwords for this account. Log in from a browser you used "
+                "before, or choose Forgot password to get a code."
+            )
+        key = f"{email}|{'known' if trusted else address}"
+        self._counted(key)
         row = await self.pool.fetchrow(
             "SELECT id, display_name, password FROM users WHERE email = $1", email
         )
         if not await self._matches(password, row and row["password"]):
+            if not trusted:
+                self._wrong.setdefault(email, []).append(now)
             self._tidy()
             raise AccountError("The email or password is not right.")
-        self._tries.pop(email, None)
+        self._tries.pop(key, None)
         person = Person(row["id"], row["display_name"] or "", email)
         return await self._new_session(person), person
 
     async def change_password(self, person: Person, current: str, new: str) -> str:
         """With the password in use. Every other login of the person ends; this one goes on."""
-        tries = self._tries.setdefault(person.email, _Tries())
-        wait = tries.blocked_until - time.monotonic()
-        if wait > 0:
-            raise AccountError(f"Too many wrong passwords. Try again in {int(wait) + 1} seconds.")
-        tries.wrong += 1
-        if tries.wrong >= MAX_WRONG:
-            tries.wrong, tries.blocked_until = 0, time.monotonic() + WAIT_SECONDS
+        key = f"change|{person.id}"  # apart from logging in, so neither can block the other
+        self._counted(key)
         saved = await self.pool.fetchval("SELECT password FROM users WHERE id = $1", person.id)
         if not await self._matches(current, saved):
             self._tidy()
             raise AccountError("The current password is not right.")
-        self._tries.pop(person.email, None)
+        self._tries.pop(key, None)
         if current == new:
             raise AccountError("The new password is the same as the current one. Choose another.")
         await self.pool.execute(
@@ -178,9 +224,12 @@ class Accounts:
 
     def _tidy(self) -> None:
         """Keeps the list of tries small."""
+        now = time.monotonic()
         if len(self._tries) > 1000:
-            now = time.monotonic()
             self._tries = {e: t for e, t in self._tries.items() if t.blocked_until > now}
+        if len(self._wrong) > 1000:
+            for email in list(self._wrong):
+                self._wrong_anywhere(email, now)
 
     # ---------- Sessions ----------
 
@@ -193,6 +242,10 @@ class Accounts:
             _digest(token), person.id, SESSION_DAYS,
         )
         now = time.time()
+        if len(self._sessions) > 1000:  # logins nobody came back to
+            self._sessions = {
+                k: v for k, v in self._sessions.items() if v[1] > now and v[2] > now - IDLE
+            }
         self._sessions[_digest(token)] = (person, now + SESSION_DAYS * 86400, now, now)
         return token
 
@@ -225,6 +278,9 @@ class Accounts:
             # Ended here: unused for too long. It must not come back from the database.
             await self.pool.execute("DELETE FROM sessions WHERE token_hash = $1", key)
             return None
+        now = time.monotonic()
+        if self._unknown.get(key, 0) > now - UNKNOWN_SECONDS:
+            return None  # a made-up or old cookie: no database work for it again
         row = await self.pool.fetchrow(
             "SELECT u.id, u.display_name, u.email, s.expires_at, s.last_active FROM sessions s "
             "JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() "
@@ -232,7 +288,15 @@ class Accounts:
             key, IDLE_MINUTES,
         )
         if row is None:
-            await self.pool.execute("DELETE FROM sessions WHERE token_hash = $1", key)
+            # Ended or never existed. One statement removes an ended one; nothing to do otherwise.
+            await self.pool.execute(
+                "DELETE FROM sessions WHERE token_hash = $1 AND "
+                "(expires_at <= now() OR last_active <= now() - $2 * interval '1 minute')",
+                key, IDLE_MINUTES,
+            )
+            if len(self._unknown) > 10_000:
+                self._unknown = {k: t for k, t in self._unknown.items() if t > now - UNKNOWN_SECONDS}
+            self._unknown[key] = now
             return None
         person = Person(row["id"], row["display_name"] or "", row["email"])
         active = row["last_active"].timestamp()
@@ -261,6 +325,8 @@ class Accounts:
             return
         now = time.monotonic()
         self._codes = {e: c for e, c in self._codes.items() if c.until > now}
+        if (last := self._codes.get(email)) and last.until - CODE_SECONDS > now - CODE_GAP:
+            return
         code = f"{secrets.randbelow(10**8):08}"
         if self.by_email:
             task = asyncio.create_task(asyncio.to_thread(self._send, email, code))
@@ -315,6 +381,8 @@ class Accounts:
             raise wrong
         # Everyone who used the old password is logged out.
         self._sessions = {k: v for k, v in self._sessions.items() if v[0].id != row["id"]}
-        self._tries.pop(email, None)
+        # A new password: guesses of the old one no longer count.
+        self._wrong.pop(email, None)
+        self._tries = {k: t for k, t in self._tries.items() if not k.startswith(f"{email}|")}
         person = Person(row["id"], row["display_name"] or "", email)
         return await self._new_session(person), person

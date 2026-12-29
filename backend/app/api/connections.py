@@ -1,14 +1,18 @@
 """Connect and disconnect outside accounts and apps."""
 
+import hashlib
+import hmac
 from html import escape
+from urllib.parse import parse_qs, urlparse
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, SecretStr
 
 from app.api.security import require_allowed_origin
+from app.config import get_settings
 from app.connectors.figma.account import FigmaAccount
 from app.connectors.google.account import GoogleAccount
 from app.connectors.mcp.hub import McpHub
@@ -46,12 +50,28 @@ async def list_connections(request: Request, google: Google, figma: Figma, mcp: 
             "laptop": request.state.home.accounts["laptop"].describe()}
 
 
+GOOGLE_COOKIE = "a1_google"
+GOOGLE_PATH = "/api/connections/google/callback"
+
+
+def _mark(state: str) -> str:
+    return hashlib.sha256(state.encode()).hexdigest()
+
+
 @router.post("/google/start", dependencies=protected)
-async def start(google: Google) -> dict[str, str]:
+async def start(google: Google, response: Response) -> dict[str, str]:
     try:
-        return {"url": google.start()}
+        url = google.start()
     except ConnectError as error:
         raise HTTPException(400, str(error)) from error
+    # Only this browser may finish this sign-in. Otherwise somebody could send their own sign-in
+    # link to another person, and that person's Google would be connected to their A1.
+    state = parse_qs(urlparse(url).query).get("state", [""])[0]
+    response.set_cookie(
+        GOOGLE_COOKIE, _mark(state), max_age=15 * 60, path=GOOGLE_PATH, httponly=True,
+        samesite="lax", secure=get_settings().public_host is not None,
+    )
+    return {"url": url}
 
 
 @router.get("/google/callback")
@@ -62,6 +82,11 @@ async def callback(
     try:
         if error or not code:
             raise ConnectError("Google was not connected, because access was not allowed.")
+        mark = request.cookies.get(GOOGLE_COOKIE, "")
+        if not state or not hmac.compare_digest(mark, _mark(state)):
+            raise ConnectError(
+                "This sign-in was not started in this browser. Click Connect Google in A1 again."
+            )
         homes = request.app.state.homes
         google = homes and homes.google_for(state)
         if google is None:
@@ -70,13 +95,15 @@ async def callback(
         title, text = "Google is connected", "You can close this page and go back to A1."
     except ConnectError as problem:
         title, text = "Google is not connected", str(problem)
-    return HTMLResponse(
+    answer = HTMLResponse(
         "<!doctype html><meta charset=utf-8><meta name=color-scheme content=dark>"
         f"<title>A1</title><body style='font:1.1rem system-ui;padding:3rem'>"
         f"<h1>{escape(title)}</h1><p>{escape(text)}</p>",
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"},
     )
+    answer.delete_cookie(GOOGLE_COOKIE, path=GOOGLE_PATH)
+    return answer
 
 
 @router.delete("/google", dependencies=protected)

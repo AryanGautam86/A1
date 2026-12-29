@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, StringConstraints
 
-from app.api.security import require_allowed_origin
+from app.api.security import on_this_computer, require_allowed_origin
 from app.tools.base import ToolError, UnclearResult
 
 router = APIRouter(prefix="/apps")
@@ -37,8 +37,7 @@ class Opening(BaseModel):
 def _here(request: Request):
     """This computer, if the page was opened on the computer where A1 runs."""
     homes = request.app.state.homes
-    client = request.client.host if request.client else ""
-    if homes is None or homes.computer is None or client not in ("127.0.0.1", "::1", "localhost"):
+    if homes is None or homes.computer is None or not on_this_computer(request):
         return None
     return homes.computer
 

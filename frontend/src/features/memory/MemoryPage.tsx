@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { deleteMemory, editMemory, getMemories, type Memory } from '../../lib/api'
+import { deleteMemory, editMemory, getMemories, getMemoryCount, type Memory } from '../../lib/api'
 
 function Row({ memory, onChanged }: { memory: Memory; onChanged: () => Promise<void> }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
@@ -79,10 +79,13 @@ function Row({ memory, onChanged }: { memory: Memory; onChanged: () => Promise<v
 export default function MemoryPage() {
   const [memories, setMemories] = useState<Memory[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [fill, setFill] = useState<{ count: number; room: number } | null>(null)
 
   const load = useCallback(async () => {
     try {
-      setMemories(await getMemories())
+      const [found, counted] = await Promise.all([getMemories(), getMemoryCount()])
+      setMemories(found)
+      setFill(counted)
       setError(null)
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not load your memories.')
@@ -101,6 +104,21 @@ export default function MemoryPage() {
         saves nothing from a private chat. Deleting a memory does not delete the old chat it came
         from.
       </p>
+      {fill && (
+        <div className="memory-fill">
+          <div className="memory-fill-text">
+            <strong>{fill.count} of {fill.room} memories</strong>
+            <span>{Math.min(100, Math.round((fill.count / fill.room) * 100))}% full</span>
+          </div>
+          <div
+            className="memory-fill-bar" role="meter" aria-label="How full your memory is"
+            aria-valuemin={0} aria-valuemax={fill.room} aria-valuenow={fill.count}
+          >
+            <span style={{ width: `${Math.min(100, (fill.count / fill.room) * 100)}%` }} />
+          </div>
+          <small>Once a week, A1 joins memories that say the same thing.</small>
+        </div>
+      )}
       <button type="button" onClick={() => void load()}>Refresh</button>
       {error && <p className="error" role="alert">{error}</p>}
       {memories?.length === 0 && (

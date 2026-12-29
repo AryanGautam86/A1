@@ -24,7 +24,7 @@ def main() -> None:
     # Render sends the visitor's address and https through its own proxy.
     uvicorn.run(
         "app.main:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")),
-        proxy_headers=True, forwarded_allow_ips="*",
+        proxy_headers=True, forwarded_allow_ips="*", ws_max_size=4 * 1024 * 1024,
     )
 
 

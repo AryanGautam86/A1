@@ -16,6 +16,10 @@ class Embeds(Protocol):
 # Above this, two facts say the same thing. Opposites and changes score lower,
 # except when only a number differs, so numbers are compared separately.
 SAME_FACT = 0.955
+# Once a week, facts this close are one fact said twice, unless a number or a "not" differs.
+MERGE = 0.94
+ROOM = 200  # shown on the Memory page as how full it is; nothing is removed for it yet
+_NOT = re.compile(r"\b(not|never|no|don't|doesn't|didn't|isn't|aren't|won't|can't|dislikes?|hates?|stopped)\b", re.I)
 
 
 # Deletes a memory together with the older versions it replaced.
@@ -178,6 +182,50 @@ class MemoryStore:
     async def forget(self, content: str) -> bool:
         sql = _DELETE.format(match="lower(content) = lower($2)")
         return bool(await self.pool.fetchval(sql, self.user_id, content.strip()))
+
+    async def count(self) -> int:
+        return await self.pool.fetchval(
+            "SELECT count(*) FROM memories WHERE user_id = $1 AND is_active "
+            "AND (expires_at IS NULL OR expires_at > now())",
+            self.user_id,
+        )
+
+    async def merge_same(self) -> int:
+        """Facts that say the same thing become one: the newest stays, with the highest importance
+        of them, and the older ones are switched off. Gives how many were switched off."""
+        pairs = await self.pool.fetch(
+            """
+            SELECT a.id AS new_id, a.content AS new, b.id AS old_id, b.content AS old,
+                   b.importance AS old_importance
+            FROM memories a JOIN memories b
+              ON a.user_id = b.user_id AND a.id <> b.id
+             AND (a.created_at, a.id) > (b.created_at, b.id)
+            WHERE a.user_id = $1 AND a.is_active AND b.is_active
+              AND a.embedding IS NOT NULL AND b.embedding IS NOT NULL
+              AND (a.expires_at IS NULL OR a.expires_at > now())
+              AND (b.expires_at IS NULL OR b.expires_at > now())
+              AND 1 - (a.embedding <=> b.embedding) >= $2
+            """,
+            self.user_id, MERGE,
+        )
+        gone: set = set()
+        for pair in pairs:
+            if pair["old_id"] in gone or pair["new_id"] in gone:
+                continue
+            new, old = pair["new"], pair["old"]
+            if re.findall(r"\d+", new) != re.findall(r"\d+", old) or bool(_NOT.search(new)) != bool(_NOT.search(old)):
+                continue  # a change or an opposite, not the same fact
+            async with self.pool.acquire() as con, con.transaction():
+                await con.execute(
+                    "UPDATE memories SET importance = GREATEST(importance, $2) WHERE id = $1",
+                    pair["new_id"], pair["old_importance"],
+                )
+                await con.execute(
+                    "UPDATE memories SET is_active = false WHERE id = $1 AND user_id = $2",
+                    pair["old_id"], self.user_id,
+                )
+            gone.add(pair["old_id"])
+        return len(gone)
 
     async def add_missing_vectors(self) -> None:
         """For memories saved while the search model was still loading."""

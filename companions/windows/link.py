@@ -35,11 +35,19 @@ def address(text: str) -> str:
     """"a1-vcej.onrender.com" or "127.0.0.1:8000" becomes a full address without a path."""
     text = text.strip().rstrip("/")
     if "://" not in text:
-        local = text.startswith(("127.", "localhost", "192.168.", "10."))
-        text = ("http://" if local else "https://") + text
+        text = ("http://" if _here(text) else "https://") + text
     if not text.startswith(("http://", "https://")) or text.count("/") > 2:
         raise ValueError(text)
+    # Without https, anybody on the same Wi-Fi could read the laptop's key. Only A1 on
+    # this same laptop may use http.
+    if text.startswith("http://") and not _here(text.removeprefix("http://")):
+        raise ValueError(text)
     return text
+
+
+def _here(host: str) -> bool:
+    name = host.split("/")[0].rsplit(":", 1)[0] if not host.startswith("[") else host
+    return name in ("127.0.0.1", "localhost") or name.startswith("127.")
 
 
 def note_error() -> None:
@@ -114,8 +122,8 @@ class Settings:
         self.save()
 
 
-def pair(code: str, server: str) -> str:
-    """Exchanges the one-time code from A1's page for this laptop's own key."""
+def pair(code: str, server: str) -> tuple[str, str]:
+    """Exchanges the one-time code from A1's page for this laptop's own key, and whose A1 it is."""
     body = json.dumps({"code": code, "name": os.environ.get("COMPUTERNAME", "My laptop")[:60]})
     request = urllib.request.Request(
         f"{server}/api/devices/pair", body.encode(), {"Content-Type": "application/json"}
@@ -123,7 +131,8 @@ def pair(code: str, server: str) -> str:
     try:
         # A1 on a free server can take a minute to wake up.
         with urllib.request.urlopen(request, timeout=90) as answer:
-            return json.load(answer)["token"]
+            found = json.load(answer)
+            return found["token"], str(found.get("account") or "")[:120]
     except urllib.error.HTTPError as error:
         try:
             detail = json.load(error).get("detail")

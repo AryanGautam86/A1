@@ -35,6 +35,13 @@ async def list_files(files: Files) -> list[dict]:
 @router.post("", status_code=201)
 async def upload(name: str, request: Request, files: Files) -> dict:
     """The body is the file itself."""
+    if files.receiving.locked():
+        raise HTTPException(429, "Two files are already uploading. Wait for them to finish.")
+    async with files.receiving:
+        return await _receive(name, request, files)
+
+
+async def _receive(name: str, request: Request, files: FileStore) -> dict:
     temporary = files.folder / f"{uuid4()}.part"
     digest, size = hashlib.sha256(), 0
     try:
