@@ -3,6 +3,7 @@ import Logo from '../../Logo'
 import HowToUse from './HowToUse'
 import SendFeedback from '../feedback/SendFeedback'
 import AccountCorner from '../account/AccountCorner'
+import AskPermission from '../apps/AskPermission'
 
 export type Mode = 'voice' | 'normal' | 'apps'
 
@@ -69,7 +70,8 @@ export default function ChoosePage({ name, onChoose, onLogOut }: Props) {
           <span className="go" aria-hidden="true">Open apps →</span>
         </button>
       </div>
-      <p className="switch-hint">You can switch between them any time.</p>
+      <p className="switch-hint">You can switch between them any time, also by saying “open apps mode”.</p>
+      <AskPermission />
       <AccountCorner onLogOut={onLogOut} />
       <div className="corner-tools">
       <button type="button" className="feedback-button" data-track="choose:send-feedback" onClick={() => setSendingFeedback(true)}>

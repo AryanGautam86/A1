@@ -62,8 +62,7 @@ def find(name: str, openable: list[tuple[App, str]], refused: list[App]) -> tupl
     )
 
 
-# How each browser opens a new window. A new tab may stay hidden behind the one in front,
-# and browsers do not start a video in a hidden tab.
+# The browsers A1 knows. Each opens the address as a new tab of its window in front, and shows it.
 _NEW_WINDOW = {
     "msedge.exe": "--new-window", "chrome.exe": "--new-window", "brave.exe": "--new-window",
     "vivaldi.exe": "--new-window", "opera.exe": "--new-window", "firefox.exe": "-new-window",
@@ -114,13 +113,13 @@ def open_website(url: str) -> str:
                 "the user to try again."
             )
     browser = default_browser()
-    flag = _NEW_WINDOW.get(Path(browser).name.lower()) if browser else None
-    if flag:
-        # The address starts with https://, so the browser never reads it as an option.
-        subprocess.Popen([browser, flag, url], close_fds=True)
+    if browser and Path(browser).name.lower() in _NEW_WINDOW:
+        # A new tab in the browser window in front, which comes forward with it. The address
+        # starts with https://, so the browser never reads it as an option.
+        subprocess.Popen([browser, url], close_fds=True)
     else:
         os.startfile(url)
-    return f"{urlsplit(url).hostname} was opened in the browser."
+    return f"{urlsplit(url).hostname} was opened in a new tab of the browser."
 
 
 def open_settings(page: str) -> str:

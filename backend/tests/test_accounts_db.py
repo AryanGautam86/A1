@@ -314,3 +314,31 @@ def test_code_by_email(client, mark, monkeypatch):
     assert not client.accounts.code_file.exists()
     body = {"email": email, "code": code, "password": "brand new one"}
     assert client.put("/api/login/reset", json=body).status_code == 200
+
+
+def test_change_password_in_privacy_and_security(client, mark):
+    asha = person(client, mark, "asha")
+    email = f"asha-{mark}@a1.invalid"
+    # Another device of the same person.
+    client.post("/api/login", json={"email": email, "password": PASSWORD})
+    phone = {"cookie": f"{COOKIE}={client.cookies[COOKIE]}"}
+    client.cookies.clear()
+
+    wrong = client.put("/api/login/password", headers=asha, json={"current": "wrong", "password": "new password 1"})
+    assert wrong.status_code == 400 and "current password" in wrong.json()["detail"]
+    short = client.put("/api/login/password", headers=asha, json={"current": PASSWORD, "password": "short"})
+    assert short.status_code == 422
+    same = client.put("/api/login/password", headers=asha, json={"current": PASSWORD, "password": PASSWORD})
+    assert same.status_code == 400
+    nobody = client.put("/api/login/password", json={"current": PASSWORD, "password": "new password 1"})
+    assert nobody.status_code == 401
+
+    done = client.put("/api/login/password", headers=asha, json={"current": PASSWORD, "password": "new password 1"})
+    assert done.status_code == 200 and done.json()["user"]["email"] == email
+    here = {"cookie": f"{COOKIE}={client.cookies[COOKIE]}"}
+    client.cookies.clear()
+    assert client.get("/api/login", headers=here).json()["user"]["name"] == "asha"  # this device goes on
+    assert client.get("/api/login", headers=phone).json()["user"] is None  # the other one is logged out
+    assert client.get("/api/login", headers=asha).json()["user"] is None  # the old cookie too
+    assert client.post("/api/login", json={"email": email, "password": PASSWORD}).status_code == 401
+    assert client.post("/api/login", json={"email": email, "password": "new password 1"}).status_code == 200

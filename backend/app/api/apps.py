@@ -26,6 +26,10 @@ def _usable(names: list[str]) -> list[str]:
     return [name for name in names if not _NOT_AN_APP.search(name)]
 
 
+class Permission(BaseModel):
+    computer_control: bool
+
+
 class Opening(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
@@ -79,3 +83,22 @@ async def open_app(body: Opening, request: Request) -> dict[str, str]:
     raise HTTPException(
         409, "Apps open on a linked laptop. Start the A1 laptop program and link it under Connections."
     )
+
+
+@router.get("/permission")
+async def permission(request: Request) -> dict:
+    """Whether A1 may control the browser's tabs and windows on this computer. None: never asked.
+    Only on the computer where A1 runs: a linked laptop asks in its own program."""
+    computer = _here(request)
+    if computer is None:
+        return {"here": False, "computer_control": None}
+    return {"here": True, "computer_control": computer.tabs.allowed()}
+
+
+@router.put("/permission", dependencies=protected)
+async def set_permission(body: Permission, request: Request) -> dict:
+    computer = _here(request)
+    if computer is None:
+        raise HTTPException(403, "Only on the computer where A1 runs. A linked laptop asks in its own program.")
+    computer.tabs.allow(body.computer_control)
+    return {"here": True, "computer_control": body.computer_control}

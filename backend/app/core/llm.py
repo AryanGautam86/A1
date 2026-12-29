@@ -150,7 +150,7 @@ class GroqLLM:
                             "function": {
                                 "name": t["name"],
                                 "description": t["description"],
-                                "parameters": t["input_schema"],
+                                "parameters": compact(t["input_schema"]),
                             },
                         }
                         for t in tools
@@ -223,6 +223,22 @@ class GroqLLM:
         if failed:
             raise LLMError("The AI service returned an error. Please try again.")
         raise LLMError("The free AI models are busy or at their limit. Try again in a few minutes.")
+
+
+def compact(schema, properties: bool = False):
+    """The tool's schema without what pydantic adds that the model does not need: a "title" on
+    every field, and "additionalProperties": false. The free models allow few words per minute.
+    The tool's input is checked against the full schema when it runs."""
+    if isinstance(schema, dict):
+        return {
+            key: compact(value, key == "properties") for key, value in schema.items()
+            if properties or not (
+                (key == "title" and isinstance(value, str)) or (key == "additionalProperties" and value is False)
+            )
+        }
+    if isinstance(schema, list):
+        return [compact(value) for value in schema]
+    return schema
 
 
 def shorter(messages: list[dict], error: str) -> list[dict] | None:

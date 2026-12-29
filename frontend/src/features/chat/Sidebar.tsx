@@ -189,6 +189,9 @@ export default function Sidebar(props: Props) {
               </div>
               <hr />
               <button type="button" data-track="menu:settings" onClick={pick(() => props.onSettings('general'))}><GearIcon />Settings</button>
+              <button type="button" data-track="menu:security" onClick={pick(() => props.onSettings('security'))}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="menu-icon"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4M12 15v2" /></svg>Privacy and security
+              </button>
               <button type="button" data-track="menu:personalization" onClick={pick(() => props.onPage('memory'))}><SparkIcon />Personalization</button>
               <button type="button" data-track="menu:connections" onClick={pick(() => props.onPage('connections'))}><PlugIcon />Connections</button>
               <button type="button" data-track="menu:help" onClick={pick(() => props.onSettings('help'))}><HelpIcon />Help</button>

@@ -8,7 +8,9 @@ import queue
 import threading
 import tkinter as tk
 from ctypes import wintypes
-from tkinter import ttk
+from tkinter import messagebox, ttk
+
+import tabs
 
 from agent import Agent
 from apps import App, installed
@@ -88,6 +90,12 @@ class Window:
             "Only you can change this list, and only here. Banking, password and command apps are never "
             "offered. Browsers and system apps can only be opened.", 9, DIM, self.lists,
         )
+        self.browser_ok = tk.BooleanVar(value=tabs.allowed(self.settings.path) is True)
+        tk.Checkbutton(
+            self.lists, text="Let A1 handle browser tabs and windows, Bluetooth, Wi-Fi and dark mode",
+            variable=self.browser_ok, command=self._set_browser, bg=BACK, fg=INK, selectcolor=SOFT,
+            activebackground=BACK, activeforeground=INK, font=("Segoe UI", 10), anchor="w",
+        ).pack(fill="x", pady=(6, 0))
         self._label("Search", 9, DIM, self.lists)
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *_: self.show_apps())
@@ -109,6 +117,8 @@ class Window:
         self.link.start()
         self.show_state()
         root.after(50, self._drain)
+        if tabs.allowed(self.settings.path) is None:
+            root.after(700, self._ask_browser)
 
     def _label(self, text, size, colour=INK, parent=None) -> tk.Label:
         label = tk.Label(parent or self.root, text=text, bg=BACK, fg=colour, font=("Segoe UI", size),
@@ -178,6 +188,21 @@ class Window:
                 self.inbox.put(lambda: self.message.configure(text=text))
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _ask_browser(self) -> None:
+        """Asked once, when the program is first used. It can be changed at any time below."""
+        yes = messagebox.askyesno(
+            "A1 laptop control",
+            "May A1 switch, open, close and resize your browser tabs and windows, and turn Bluetooth, "
+            "Wi-Fi, airplane mode and dark mode on or off, when you ask it to?\n\n"
+            "A1 never closes its own tab. You can change this at any time in this window.",
+            parent=self.root,
+        )
+        tabs.allow(yes, self.settings.path)
+        self.browser_ok.set(yes)
+
+    def _set_browser(self) -> None:
+        tabs.allow(self.browser_ok.get(), self.settings.path)
 
     def show_apps(self) -> None:
         words = self.search.get().lower()

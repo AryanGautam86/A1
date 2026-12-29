@@ -227,3 +227,11 @@ def test_a_page_that_cannot_scroll_falls_back_to_keys():
             raise RuntimeError
 
     assert system._scroll(Page(), "scroll_up") == ""
+
+
+def test_hindi_spellings_are_the_same_song():
+    import system
+
+    assert system.same_song("Saadi Gali Aaja", "Saadi Galli Aajaa - Nautanki Saala | Ayushmann Khurrana")
+    assert system.same_song("teri meri kahani", "Teree Meri Kahaani")
+    assert not system.same_song("Saadi Gali Aaja", "Kali Kali Zulfon Ke")

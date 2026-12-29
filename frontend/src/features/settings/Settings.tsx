@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteChat, getChats } from '../../lib/api'
+import { changePassword, deleteChat, getChats, getPermission, setPermission } from '../../lib/api'
 import {
   getTheme, getVoiceName, getVoiceRate, setTheme, setVoiceName, setVoiceRate, type Theme,
 } from '../../lib/settings'
@@ -7,13 +7,14 @@ import { removePicture, saveName, savePicture, useMe } from '../../lib/me'
 import Avatar from '../account/Avatar'
 import { speaker } from '../voice/speaker'
 
-export type Tab = 'general' | 'voice' | 'data' | 'account' | 'help'
+export type Tab = 'general' | 'voice' | 'data' | 'account' | 'security' | 'help'
 
 const TABS: { tab: Tab; label: string }[] = [
   { tab: 'general', label: 'General' },
   { tab: 'voice', label: 'Voice' },
   { tab: 'data', label: 'Data controls' },
   { tab: 'account', label: 'Account' },
+  { tab: 'security', label: 'Privacy and security' },
   { tab: 'help', label: 'Help' },
 ]
 
@@ -64,6 +65,7 @@ export default function Settings(props: Props) {
           {props.tab === 'voice' && <Voice />}
           {props.tab === 'data' && <Data {...props} />}
           {props.tab === 'account' && <Account {...props} />}
+          {props.tab === 'security' && <Security />}
           {props.tab === 'help' && <Help />}
         </section>
       </div>
@@ -213,7 +215,7 @@ function Data({ onOpen, onChatsDeleted }: Props) {
   )
 }
 
-function Account({ name, email, onLogOut }: Props) {
+function Account({ name, email, onLogOut, onTab }: Props) {
   const me = useMe()
   const file = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -268,13 +270,116 @@ function Account({ name, email, onLogOut }: Props) {
       </Row>
       {problem && <p className="error" role="alert">{problem}</p>}
       <Row label="Email" note="The email you log in with."><span className="value">{email}</span></Row>
-      <Row label="Password" note="Log out, then use “Forgot password?” on the first page to choose a new one.">
-        <span />
+      <Row label="Password" note="Change it under Privacy and security.">
+        <button type="button" onClick={() => onTab('security')}>Change password</button>
       </Row>
       <Row label="Log out" note="On this browser.">
         <button type="button" onClick={onLogOut}>Log out</button>
       </Row>
     </>
+  )
+}
+
+function Security() {
+  const [current, setCurrent] = useState('')
+  const [password, setPassword] = useState('')
+  const [again, setAgain] = useState('')
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    setDone(false)
+    if (password.length < 8) return setProblem('The new password needs at least 8 characters.')
+    if (password !== again) return setProblem('The two new passwords are not the same.')
+    setBusy(true)
+    setProblem(null)
+    try {
+      await changePassword(current, password)
+      setCurrent('')
+      setPassword('')
+      setAgain('')
+      setDone(true)
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const type = show ? 'text' : 'password'
+  return (
+    <>
+      <form className="password-form" onSubmit={(event) => void save(event)}>
+        <strong>Change password</strong>
+        <small>The password you log in with. It is the same one you chose when you signed up.</small>
+        <label>
+          Current password
+          <input type={type} autoComplete="current-password" required maxLength={200} value={current}
+            onChange={(event) => setCurrent(event.target.value)} />
+        </label>
+        <label>
+          New password
+          <input type={type} autoComplete="new-password" required minLength={8} maxLength={200} value={password}
+            onChange={(event) => setPassword(event.target.value)} />
+        </label>
+        <label>
+          New password again
+          <input type={type} autoComplete="new-password" required minLength={8} maxLength={200} value={again}
+            onChange={(event) => setAgain(event.target.value)} />
+        </label>
+        <label className="show-password">
+          <input type="checkbox" checked={show} onChange={() => setShow(!show)} /> Show passwords
+        </label>
+        {problem && <p className="error" role="alert">{problem}</p>}
+        {done && <p className="saved" role="status">Your password was changed. Your other devices were logged out.</p>}
+        <button type="submit" className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
+      </form>
+      <BrowserPermission />
+      <Row label="Forgot your password?" note="Log out, then use “Forgot password?” on the first page."><span /></Row>
+      <Row label="Your privacy" note="Only you see your chats, files and memories. Private chats are never remembered. Passwords are kept only scrambled.">
+        <span />
+      </Row>
+    </>
+  )
+}
+
+function BrowserPermission() {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [here, setHere] = useState(false)
+  useEffect(() => {
+    let current = true
+    getPermission().then((found) => {
+      if (!current) return
+      setHere(found.here)
+      setOn(found.computer_control === true)
+    }, () => {})
+    return () => {
+      current = false
+    }
+  }, [])
+  if (!here) {
+    return (
+      <Row label="Browser and Windows settings" note="On a linked laptop, allow it in the A1 laptop program.">
+        <span />
+      </Row>
+    )
+  }
+  return (
+    <Row label="Browser and Windows settings" note="Let A1 handle browser tabs and windows, and turn Bluetooth, Wi-Fi, airplane mode and dark mode on or off on this computer when you ask. It never closes its own tab.">
+      <button
+        type="button" role="switch" aria-checked={on === true} disabled={on === null}
+        onClick={() => {
+          const next = !on
+          setOn(next)
+          void setPermission(next).catch(() => setOn(!next))
+        }}
+      >
+        {on ? 'On' : 'Off'}
+      </button>
+    </Row>
   )
 }
 

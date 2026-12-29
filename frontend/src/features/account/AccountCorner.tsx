@@ -10,6 +10,7 @@ const icon = (path: string) => (
   <svg viewBox="0 0 24 24" aria-hidden="true" className="menu-icon"><path d={path} /></svg>
 )
 const PERSON = icon('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0')
+const LOCK = icon('M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4M12 15v2')
 const EXIT = icon('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9')
 const READ_KEY = 'a1.read-aloud'
 
@@ -45,6 +46,9 @@ export default function AccountCorner({ onLogOut }: Props) {
               <hr />
               <button type="button" data-track="corner:profile" onClick={pick(() => setSettings('account'))}>
                 {PERSON}Profile settings
+              </button>
+              <button type="button" data-track="corner:security" onClick={pick(() => setSettings('security'))}>
+                {LOCK}Privacy and security
               </button>
               {me.is_admin === true && (
                 <button type="button" data-track="corner:admin" onClick={pick(() => go('#/admin'))}>

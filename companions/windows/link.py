@@ -17,6 +17,7 @@ import uiautomation as auto
 import websockets
 
 import system
+import tabs
 from agent import Agent
 from apps import App
 from safety import access_limit
@@ -63,8 +64,12 @@ class Settings:
             self.data = {}
 
     def save(self) -> None:
+        # The permission for tabs and windows is written only by tabs.allow: keep what is on disk.
+        data = {k: v for k, v in self.data.items() if k != tabs.KEY}
+        if (permission := tabs.allowed(self.path)) is not None:
+            data[tabs.KEY] = permission
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
+        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
     @property
     def server(self) -> str:

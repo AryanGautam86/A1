@@ -200,13 +200,13 @@ def test_any_app_opens_by_name_unless_blocked(monkeypatch):
             agent.run(name, args)
 
 
-def test_websites_open_in_a_new_browser_window(monkeypatch):
+def test_websites_open_in_a_new_tab_of_the_browser(monkeypatch):
     import opener
     started = []
     monkeypatch.setattr(opener, "default_browser", lambda: r"C:\\Edge\\msedge.exe")
     monkeypatch.setattr(opener.subprocess, "Popen", lambda args, **_: started.append(args))
-    opener.open_website("youtube.com")
-    assert started == [[r"C:\\Edge\\msedge.exe", "--new-window", "https://youtube.com"]]
+    opener.open_website("netflix.com")
+    assert started == [[r"C:\\Edge\\msedge.exe", "https://netflix.com"]]
     assert opener.default_browser() is None or opener.default_browser().endswith(".exe")
 
 

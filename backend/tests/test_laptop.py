@@ -200,7 +200,7 @@ def test_rules_and_instructions():
     assert risks["start_control_session"] == risks["screen_commit_action"] == 3
     assert load_session_tools() == {
         "read_screen", "screen_action", "screen_commit_action", "media_control", "play_on_youtube",
-        "control_page",
+        "control_page", "control_browser", "switch_setting",
     }
     agents = load_agents()
     assert all(agent.config.enabled for agent in agents.values())

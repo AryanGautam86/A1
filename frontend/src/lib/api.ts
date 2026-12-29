@@ -242,3 +242,23 @@ export const openApp = (name: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   })
+
+/** Privacy and security: a new password. The person's other devices are logged out. */
+export const changePassword = (current: string, password: string) =>
+  request<{ user: User }>('/api/login/password', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current, password }),
+  })
+
+/** May A1 control the browser's tabs and windows on this computer? null: never asked. */
+export type Permission = { here: boolean; computer_control: boolean | null }
+
+export const getPermission = () => request<Permission>('/api/apps/permission')
+
+export const setPermission = (computer_control: boolean) =>
+  request<Permission>('/api/apps/permission', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ computer_control }),
+  })

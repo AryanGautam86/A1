@@ -79,3 +79,22 @@ def test_uninstallers_and_manuals_are_not_shown():
     assert api._usable(["VLC media player", "Uninstall Node.js", "Python 3.8 Manuals (64-bit)", "Adobe offers"]) == [
         "VLC media player"
     ]
+
+
+def test_permission_only_on_this_computer(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "companions" / "windows"))
+    import tabs
+
+    path = tmp_path / "companion.json"
+    computer = Computer()
+    computer.tabs = N(allowed=lambda: tabs.allowed(path), allow=lambda on: tabs.allow(on, path))
+    here, away = request("127.0.0.1", computer), request("10.0.0.5", computer, Laptop())
+    assert asyncio.run(api.permission(here)) == {"here": True, "computer_control": None}
+    assert asyncio.run(api.set_permission(api.Permission(computer_control=True), here))["computer_control"] is True
+    assert tabs.allowed(path) is True
+    assert asyncio.run(api.permission(away)) == {"here": False, "computer_control": None}
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(api.set_permission(api.Permission(computer_control=True), away))
+    assert error.value.status_code == 403

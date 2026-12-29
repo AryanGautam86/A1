@@ -31,7 +31,7 @@ class Empty(Input):
 
 NOTHING_ELSE = Field(
     default=False, title="Nothing else to do",
-    description="Voice mode: true if opening this is all that the user asked for.",
+    description="True if this is all the user asked for.",
 )
 # The same lists are on the laptop, which checks them again.
 SETTINGS_PAGES = Literal[
@@ -108,6 +108,35 @@ async def control_page(value: Page, context: ToolContext) -> ToolOutput:
     counted = ("open_result", "open_short", "next_short", "previous_short")
     args = {"action": value.action} | ({"number": value.number} if value.action in counted else {})
     text = await _open(context, "page", **args)
+    return ToolOutput(text, spoken=text)
+
+
+class Browser(Input):
+    action: Literal[
+        "switch_tab", "next_tab", "previous_tab", "close_tab", "new_tab",
+        "maximize", "minimize", "restore", "snap_left", "snap_right",
+    ]
+    name: str = Field(default="", max_length=100, description="Words of the tab's name, such as chess. Empty: the tab shown.")
+    number: int = Field(default=0, ge=0, le=50, description="Tab place from the left (1 is first), or how many to move.")
+    nothing_else: bool = NOTHING_ELSE
+
+
+class Switch(Input):
+    action: Literal[
+        "bluetooth_on", "bluetooth_off", "wifi_on", "wifi_off", "airplane_on", "airplane_off",
+        "dark_mode", "light_mode", "connect_device", "disconnect_device", "connect_wifi",
+    ]
+    name: str = Field(default="", max_length=80, description="Device or Wi-Fi name, such as AirPods.")
+    nothing_else: bool = NOTHING_ELSE
+
+
+async def switch_setting(value: Switch, context: ToolContext) -> ToolOutput:
+    text = await _open(context, "switch", action=value.action, name=value.name)
+    return ToolOutput(text, spoken=text)
+
+
+async def control_browser(value: Browser, context: ToolContext) -> ToolOutput:
+    text = await _open(context, "browser", action=value.action, name=value.name, number=value.number)
     return ToolOutput(text, spoken=text)
 
 
@@ -213,6 +242,7 @@ class Play(Input):
         "page\"). Then 'what' is the user's own words as plain words, and it is only clicked there, "
         "never searched."
     ))
+    search: bool = Field(default=False, description="True only if the user said search.")
     nothing_else: bool = NOTHING_ELSE
 
 
@@ -230,12 +260,25 @@ async def play_on_youtube(value: Play, context: ToolContext) -> ToolOutput:
             spoken=f"I don't see {value.what} on the YouTube page.",
         )
     # The same song, paused in a tab, plays on there. A song shown on the open YouTube page is
-    # clicked there. Else it is searched for on the page and clicked, as the user would.
-    for key in ("resume", "pick", "search_and_play"):
+    # clicked there. While YouTube is open, it is searched only when the user said search.
+    youtube_open = False
+    # With half of its words, only when the user did not ask to search.
+    keys = ("resume", "pick") + (() if value.search else ("pick_on_page",)) + ("youtube_open", "search_and_play")
+    for key in keys:
+        if key == "search_and_play" and youtube_open and not value.search:
+            return ToolOutput(
+                f"No video on the open YouTube page matches {value.what}, and the user did not say "
+                "search, so nothing was searched or opened. Tell the user to say search with the "
+                "song's name, or a few words of a title shown on the page.",
+                spoken=f"I don't see {value.what} on the YouTube page. Say search {value.what} to search for it.",
+            )
         try:
             done = await _open(context, "media", key=key, what=value.what)
         except (ToolError, UnclearResult):
             done = ""  # an older laptop program cannot do this
+        if key == "youtube_open":
+            youtube_open = done == "yes"
+            continue
         if done:
             return ToolOutput(done, spoken=done)
     try:
@@ -619,6 +662,16 @@ OPEN_TOOLS = [
         "10 seconds, skip the ad, mute, captions, speed, play the first, second... video shown, or "
         "play Shorts and move to the next or previous Short.",
         Page, control_page,
+    ),
+    Tool(
+        "switch_setting", "Change a Windows switch",
+        "Bluetooth, Wi-Fi, airplane mode or dark mode on or off; connect or disconnect a Bluetooth device; join a saved Wi-Fi.",
+        Switch, switch_setting,
+    ),
+    Tool(
+        "control_browser", "Use the browser's tabs and window",
+        "Switch, close or open browser tabs; maximize, minimize, restore or snap the browser window.",
+        Browser, control_browser,
     ),
     Tool(
         "play_on_youtube", "Play on YouTube",

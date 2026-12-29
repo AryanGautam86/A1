@@ -8,7 +8,7 @@ import time
 from ctypes import wintypes
 
 MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2}
-MEDIA_ACTIONS = ("play", "pause", "play_pause", "next", "previous", "stop", "resume", "pick", "pick_on_page", "search_and_play")
+MEDIA_ACTIONS = ("play", "pause", "play_pause", "next", "previous", "stop", "resume", "pick", "pick_on_page", "search_and_play", "youtube_open")
 _PLAYING = 4
 NO_OTHER_SONG = "This player has no next or previous song."
 
@@ -40,6 +40,11 @@ def media(key: str, what: str = "") -> str:
     "pick" clicks the song `what` on the open YouTube page, and gives "" if the page does not show it.
     """
     try:
+        if key == "youtube_open":  # "yes" when a browser shows YouTube: then A1 searches only when asked
+            try:
+                return "yes" if youtube_is_open() else ""
+            except Exception:
+                return ""
         if key == "search_and_play":
             try:
                 return search_and_play(what)
@@ -52,7 +57,7 @@ def media(key: str, what: str = "") -> str:
                 return ""  # then A1 searches for it, in the same tab
         return asyncio.run(_resume(what) if key == "resume" else _players(key))
     except ImportError:
-        if key in ("resume", "pick", "pick_on_page", "search_and_play"):
+        if key in ("resume", "pick", "pick_on_page", "search_and_play", "youtube_open"):
             return ""
         return _media_key({"play": "play_pause", "pause": "play_pause"}.get(key, key))
 
@@ -67,7 +72,14 @@ def _words(text: str) -> set[str]:
     """The words that name a song. "Hits" and "hit" are the same word."""
     text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)  # "#KishoreKumar" is "Kishore Kumar"
     words = (w for w in re.findall(r"\w+", text.lower()) if len(w) > 1 and w not in _NOT_A_NAME)
-    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words}
+    return {_spelling(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w) for w in words}
+
+
+def _spelling(word: str) -> str:
+    """Hindi songs are written many ways: "Galli" and "Gali", "Aajaa" and "Aaja", "Dil" and "Dill",
+    "Teri" and "Teree" are the same word."""
+    word = word.replace("ee", "i").replace("oo", "u")
+    return re.sub(r"(.)\1+", r"\1", word)
 
 
 def same_song(what: str, title: str) -> bool:
@@ -477,14 +489,29 @@ def youtube_pick(what: str, loose: bool = False) -> str:
     if chosen is not None:
         click_like_the_user(links[chosen], page)
         return f"Playing {video_title(chosen)}, from the YouTube page."
-    # A Mix is named "Mix – Music of India"; the song it starts with is only in its picture.
-    mixes = {name: control for name, control in links.items() if name.lower().startswith("mix")}
+    # A Mix is named "Mix – Music of India" or "My Mix"; the song it starts with is only in its
+    # picture, so its title is asked from YouTube.
+    mixes = {
+        name: control for name, control in _mixes(page).items()
+        if name.lower().startswith(("mix", "my mix"))
+    }
     starts = first_songs({name: _address(control) for name, control in mixes.items()})
     found = best_video(what, list(starts), loose)
     if found is None:
         return ""
     click_like_the_user(mixes[starts[found]], page)
     return f"Playing {video_title(found)}, from the YouTube page."
+
+
+def _mixes(document) -> dict:
+    """The Mix tiles on the page, by their names. Their address has list=RD."""
+    found = {}
+    for control, _depth in _walk(document, maxDepth=40):
+        if control.ControlTypeName == "HyperlinkControl" and "list=RD" in _address(control):
+            name = (control.Name or "").strip()
+            if name and name not in found and _video_id(_address(control)):
+                found[name] = control
+    return found
 
 
 def _video_id(address: str) -> str:

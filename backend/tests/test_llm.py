@@ -183,3 +183,11 @@ def test_a_request_too_large_leaves_out_old_turns_and_asks_again():
 
     assert asyncio.run(go()) == ["ok", Usage("first")]
     assert sent == [("first", True), ("first", False)]  # the same model, without the old turn
+
+
+def test_tool_schemas_are_sent_without_titles():
+    from app.core.llm import compact
+
+    schema = {"title": "Play", "type": "object", "properties": {
+        "title": {"title": "Title", "type": "string"}, "what": {"title": "What", "type": "string"}}}
+    assert compact(schema) == {"type": "object", "properties": {"title": {"type": "string"}, "what": {"type": "string"}}}

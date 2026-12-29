@@ -8,6 +8,8 @@ import apps as windows_apps
 import opener
 import screen
 import system
+import switches
+import tabs
 import whatsapp
 from timers import Timers
 from apps import App
@@ -37,7 +39,7 @@ class Agent:
         )
         self.commands = {
             "open_app": self.open_app, "open_website": self.open_website,
-            "open_settings": self.open_settings, "open_folder": self.open_folder, "volume": self.volume, "media": self.media, "page": self.page,
+            "open_settings": self.open_settings, "open_folder": self.open_folder, "volume": self.volume, "media": self.media, "page": self.page, "browser": self.browser, "switch": self.switch,
             "battery": self.battery, "brightness": self.brightness, "timer": self.timer,
             "write_note": self.write_note, "send_whatsapp": self.send_whatsapp,
             "draft_whatsapp": self.draft_whatsapp, "send_whatsapp_draft": self.send_whatsapp_draft,
@@ -131,6 +133,15 @@ class Agent:
         if action not in system.PAGE_ACTIONS:
             raise Refused("A1 cannot do this on a page.")
         return system.page(action, max(1, min(50, int(number))))
+
+    def browser(self, action: str, name: str = "", number: int = 0) -> str:
+        return tabs.browser(action, str(name)[:100], int(number or 0))
+
+    def switch(self, action: str, name: str = "") -> str:
+        if action in switches.CUTS_THE_INTERNET:
+            # The link to A1 goes over the internet: A1 could not turn it on again.
+            raise Refused("A1 does not turn off Wi-Fi on a linked laptop: it would lose the connection to A1.")
+        return switches.switch(action, str(name)[:80])
 
     def battery(self) -> str:
         return system.battery()

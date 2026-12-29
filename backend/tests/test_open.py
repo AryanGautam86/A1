@@ -122,13 +122,15 @@ def test_plays_on_youtube():
     ]:
         computer = FakeComputer()
         computer.run = lambda do, _c=computer, **a: _c.done.append(a.get("url", a.get("key", do))) or (
-            asyncio.sleep(0, "" if a.get("key") in ("resume", "pick", "search_and_play") else "opened")
+            asyncio.sleep(0, "" if a.get("key") in ("resume", "pick", "pick_on_page", "youtube_open", "search_and_play") else "opened")
         )
         services = Services(*[None] * 7, computer, FakeYouTube(found))
         context = ToolContext(services, uuid4(), None, None, None, None, True)
         output = asyncio.run(play_on_youtube(Play(what="tum hi ho"), context))
         # No tab has it paused. What plays is paused first, so that two songs never play at once.
-        assert computer.done == ["resume", "pick", "search_and_play", "pause", url] and output.spoken.startswith(said)
+        assert computer.done == [
+            "resume", "pick", "pick_on_page", "youtube_open", "search_and_play", "pause", url
+        ] and output.spoken.startswith(said)
 
 
 def test_a_paused_song_plays_on_in_its_own_tab():
@@ -383,3 +385,32 @@ def test_a_song_on_the_page_is_only_clicked_never_searched():
         context = ToolContext(services, uuid4(), None, None, None, None, True)
         output = asyncio.run(play_on_youtube(Play(what="80s love song", on_page=True), context))
         assert computer.done == ["pick_on_page"] and output.spoken.startswith(said)
+
+
+
+def _youtube_is_open(searched):
+    computer = FakeComputer()
+    answers = {"youtube_open": "yes", "search_and_play": "Playing Kesariya, from the search."}
+    computer.run = lambda do, _c=computer, **a: _c.done.append(a.get("key", do)) or asyncio.sleep(
+        0, answers.get(a.get("key"), "")
+    )
+    services = Services(*[None] * 7, computer, FakeYouTube(None))
+    context = ToolContext(services, uuid4(), None, None, None, None, True)
+    return computer, asyncio.run(play_on_youtube_(searched, context))
+
+
+def play_on_youtube_(searched, context):
+    from app.agents.device_control.tools import Play, play_on_youtube
+
+    return play_on_youtube(Play(what="Kesariya", search=searched), context)
+
+
+def test_while_youtube_is_open_a_song_is_only_clicked_never_searched():
+    computer, output = _youtube_is_open(False)
+    assert "search_and_play" not in computer.done and "Say search Kesariya" in output.spoken
+
+
+def test_search_is_done_when_the_user_says_search():
+    computer, output = _youtube_is_open(True)
+    assert "pick_on_page" not in computer.done and computer.done[-1] == "search_and_play"
+    assert output.spoken == "Playing Kesariya, from the search."

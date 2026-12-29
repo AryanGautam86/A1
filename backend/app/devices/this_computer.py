@@ -29,12 +29,14 @@ class ThisComputer:
         import apps
         import opener
         import session
+        import switches
         import system
+        import tabs
         import timers
         import whatsapp
 
         self.apps, self.opener, self.refused, self.system = apps, opener, session.Refused, system
-        self.whatsapp = whatsapp
+        self.whatsapp, self.tabs, self.switches = whatsapp, tabs, switches
         self.choices = choices
         self.found: list = []
         self.found_at = 0.0
@@ -130,6 +132,10 @@ class ThisComputer:
             ),
             "brightness": lambda: self.system.brightness(args.get("level"), args.get("change")),
             "media": lambda: self.system.media(args["key"], args.get("what", "")[:200]),
+            "switch": lambda: self.switches.switch(args["action"], str(args.get("name", ""))[:80]),
+            "browser": lambda: self.tabs.browser(
+                args["action"], str(args.get("name", ""))[:100], int(args.get("number", 0) or 0)
+            ),
             "page": lambda: self.system.page(args["action"], max(1, min(50, int(args.get("number", 1))))),
             "volume": lambda: self.system.volume(args.get("level"), args.get("mute"), args.get("change")),
         }

@@ -119,6 +119,11 @@ class Reset(BaseModel):
     password: NewPassword
 
 
+class NewPasswordIn(BaseModel):
+    current: Annotated[SecretStr, StringConstraints(min_length=1, max_length=200)]
+    password: NewPassword
+
+
 def _user(person: Person, admin: bool = False, picture: bool = False) -> dict:
     return {
         "id": str(person.id), "name": person.name, "email": person.email,
@@ -217,3 +222,20 @@ async def finish_reset(body: Reset, accounts: MyAccounts, response: Response) ->
     except AccountError as error:
         raise HTTPException(400, str(error)) from error
     return await _welcome(accounts, response, *found)
+
+
+@router.put("/password", dependencies=[Depends(require_allowed_origin)])
+async def change_password(
+    body: NewPasswordIn, request: Request, accounts: MyAccounts, response: Response
+) -> dict:
+    """Privacy and security: a new password, with the current one. Other devices are logged out."""
+    person = await accounts.who(request.cookies.get(COOKIE))
+    if person is None:
+        raise HTTPException(401, "Please log in.")
+    try:
+        token = await accounts.change_password(
+            person, body.current.get_secret_value(), body.password.get_secret_value()
+        )
+    except AccountError as error:
+        raise HTTPException(400, str(error)) from error
+    return await _welcome(accounts, response, token, person)

@@ -152,6 +152,30 @@ class Accounts:
         person = Person(row["id"], row["display_name"] or "", email)
         return await self._new_session(person), person
 
+    async def change_password(self, person: Person, current: str, new: str) -> str:
+        """With the password in use. Every other login of the person ends; this one goes on."""
+        tries = self._tries.setdefault(person.email, _Tries())
+        wait = tries.blocked_until - time.monotonic()
+        if wait > 0:
+            raise AccountError(f"Too many wrong passwords. Try again in {int(wait) + 1} seconds.")
+        tries.wrong += 1
+        if tries.wrong >= MAX_WRONG:
+            tries.wrong, tries.blocked_until = 0, time.monotonic() + WAIT_SECONDS
+        saved = await self.pool.fetchval("SELECT password FROM users WHERE id = $1", person.id)
+        if not await self._matches(current, saved):
+            self._tidy()
+            raise AccountError("The current password is not right.")
+        self._tries.pop(person.email, None)
+        if current == new:
+            raise AccountError("The new password is the same as the current one. Choose another.")
+        await self.pool.execute(
+            "WITH gone AS (DELETE FROM sessions WHERE user_id = $1) "
+            "UPDATE users SET password = $2 WHERE id = $1",
+            person.id, await self._hash(new),
+        )
+        self._sessions = {k: v for k, v in self._sessions.items() if v[0].id != person.id}
+        return await self._new_session(person)
+
     def _tidy(self) -> None:
         """Keeps the list of tries small."""
         if len(self._tries) > 1000:

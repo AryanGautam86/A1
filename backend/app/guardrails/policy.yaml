@@ -33,6 +33,8 @@ tools:
   open_website: 1
   play_on_youtube: 1
   control_page: 1
+  control_browser: 1
+  switch_setting: 1
   open_settings: 1
   open_folder: 1
   set_volume: 1
@@ -65,4 +67,6 @@ session_tools: [read_screen, screen_action, screen_commit_action]
 # Pause, play, next, playing a song and moving on the YouTube page change only what the user's own
 # player and page show, and send nothing out. So they never wait for approval, even after reading
 # text written by others: the user just said it.
-music_tools: [media_control, play_on_youtube, control_page]
+# The browser's tabs and window, and Windows switches such as Bluetooth, change only the user's own
+# computer, and only after the user allowed it once on that computer.
+music_tools: [media_control, play_on_youtube, control_page, control_browser, switch_setting]

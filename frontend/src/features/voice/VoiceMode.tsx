@@ -10,6 +10,8 @@ import Ideas from './Ideas'
 import Result from './Result'
 import { speaker } from './speaker'
 import { useHandsFree } from './useHandsFree'
+import { go } from '../../lib/route'
+import { modeAsked } from './modes'
 
 // Said after the name. These work at once, without the AI.
 const STOP = /^(please )?(stop|stop it|stop talking|be quiet|quiet|cancel|band karo|ruko|रुको|बंद करो)( please| now)?[.!।]?$/i
@@ -58,6 +60,10 @@ export default function VoiceMode({ isPrivate, onLeave, onLogOut }: Props) {
 
   // Set while A1 waits for the words of spoken feedback.
   const takingFeedback = useRef(false)
+  const onLeaveRef = useRef(onLeave)
+  useEffect(() => {
+    onLeaveRef.current = onLeave
+  }, [onLeave])
   const onLogOutRef = useRef(onLogOut)
   useEffect(() => {
     onLogOutRef.current = onLogOut
@@ -96,6 +102,21 @@ export default function VoiceMode({ isPrivate, onLeave, onLogOut }: Props) {
         }
         speaker.afterwards(leave)
         setTimeout(leave, 4000)
+        return
+      }
+      const mode = modeAsked(text)
+      if (mode) {
+        speaker.stop()
+        speaker.add(mode === 'normal' ? 'Opening Normal mode.\n' : mode === 'apps' ? 'Opening Apps mode.\n' : 'Going home.\n')
+        let done = false
+        const leave = () => {
+          if (done) return
+          done = true
+          if (mode === 'normal') onLeaveRef.current()
+          else go(mode === 'apps' ? '#/apps' : '#/home')
+        }
+        speaker.afterwards(leave)
+        setTimeout(leave, 2500)
         return
       }
       const feedback = FEEDBACK.exec(text)
