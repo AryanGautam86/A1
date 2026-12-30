@@ -43,7 +43,7 @@ def test_an_answer_keeps_its_words(answer):
     assert without_name("A1, " + answer, called=False) == answer
 
 
-def run(script, text="A1 stop", full="A1, stop.", talking=False, answer=False):
+def run(script, text="A1 what time is it", full="A1, stop.", talking=False, answer=False):
     """`script` is (seconds, is there speech)."""
     events, sent, reads = [], [], []
     speech = iter([on for seconds, on in script for _ in range(int(seconds * RATE / WINDOW))])
@@ -303,3 +303,31 @@ def test_a_song_that_goes_on_after_a1_answers_is_never_sent():
         heard=["A1 play Kesariya"], said=["A1, play Kesariya.", "la la"],
     )
     assert commands == ["play Kesariya."] and len(sent) == 1
+
+
+def test_a_short_command_is_read_here_without_the_speech_service():
+    types, events, sent, _ = run([(1, False), (1.5, True), (1, False)], text="A1 pause")
+    assert types == ["wake", "understanding", "command"]
+    assert events[-1]["text"] == "pause" and sent == []
+
+
+def test_the_request_ends_soon_after_the_user_stops():
+    # 0.6 s of silence is enough when the words sound finished.
+    types, *_ = run([(1, False), (1.5, True), (0.65, False)])
+    assert types[-1] == "command"
+
+
+def test_an_unfinished_sentence_gets_more_time():
+    script = [(1, False), (1.5, True), (0.65, False)]
+    types, *_ = run(script, text="A1 play the")
+    assert "command" not in types
+    types, *_ = run([*script[:2], (1, False)], text="A1 play the")
+    assert types[-1] == "command"
+
+
+def test_a_pause_inside_a_request_does_not_end_it():
+    # "A1, play the ... Kesariya": the name and the song arrive together, once.
+    types, _, sent, _ = run(
+        [(1, False), (1.2, True), (0.5, False), (1, True), (1, False)], text="A1 play the"
+    )
+    assert types.count("command") == 1 and len(sent) == 1 and sent[0] > 2.5

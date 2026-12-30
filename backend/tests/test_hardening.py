@@ -201,3 +201,56 @@ def test_wrong_logins_do_not_block_changing_the_password(tmp_path):
         with pytest.raises(AccountError):
             asyncio.run(accounts.log_in(EMAIL, "guess", "6.6.6.6"))
     assert accounts._counted(f"change|{accounts.pool.row['id']}").wrong == 1
+
+
+class NewPeople:
+    """A database without accounts, which remembers the ones made."""
+
+    def __init__(self):
+        self.made = []
+
+    async def fetchval(self, query, *args):
+        if query.startswith("INSERT INTO users"):
+            self.made.append(args[0])
+            return uuid4()
+        return None
+
+    async def execute(self, *args):
+        pass
+
+
+def signing_up(tmp_path):
+    accounts = Accounts(NewPeople(), SimpleNamespace(smtp_user="a1@example.com"), Path(tmp_path))
+    sent = []
+    accounts._email = lambda email, code, purpose, otherwise: sent.append((email, code))
+    return accounts, sent
+
+
+def test_sign_up_waits_for_the_code_sent_to_the_email(tmp_path):
+    accounts, sent = signing_up(tmp_path)
+    asyncio.run(accounts.start_sign_up("Asha", "asha@a1.invalid", "a good password"))
+    assert accounts.pool.made == [] and len(sent) == 1  # no account before the code
+    email, code = sent[0]
+    wrong = "00000000" if code != "00000000" else "11111111"
+    with pytest.raises(AccountError, match="not right"):
+        asyncio.run(accounts.finish_sign_up(email, wrong))
+    with pytest.raises(AccountError, match="not right"):  # the code is only for its own email
+        asyncio.run(accounts.finish_sign_up("eve@a1.invalid", code))
+    token, person = asyncio.run(accounts.finish_sign_up(email, code))
+    assert token and person.name == "Asha" and accounts.pool.made == [email]
+    with pytest.raises(AccountError):  # used once
+        asyncio.run(accounts.finish_sign_up(email, code))
+
+
+def test_sign_up_code_cannot_be_guessed_or_sent_again_at_once(tmp_path):
+    accounts, sent = signing_up(tmp_path)
+    asyncio.run(accounts.start_sign_up("Asha", "asha@a1.invalid", "a good password"))
+    with pytest.raises(AccountError, match="less than a minute"):
+        asyncio.run(accounts.start_sign_up("Asha", "asha@a1.invalid", "a good password"))
+    code = sent[0][1]
+    for _ in range(5):
+        with pytest.raises(AccountError):
+            asyncio.run(accounts.finish_sign_up("asha@a1.invalid", "00000000" if code != "00000000" else "1" * 8))
+    with pytest.raises(AccountError):  # after 5 wrong tries even the right code is gone
+        asyncio.run(accounts.finish_sign_up("asha@a1.invalid", code))
+    assert accounts.pool.made == []

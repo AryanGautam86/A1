@@ -115,6 +115,11 @@ class SignUp(Visit):
     password: NewPassword
 
 
+class Confirm(Visit):
+    email: Email
+    code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\d{8}$")]
+
+
 class Forgot(BaseModel):
     email: Email
 
@@ -188,10 +193,25 @@ async def state(request: Request, accounts: MyAccounts) -> dict:
 
 @router.post("/new", status_code=201)
 async def sign_up(body: SignUp, accounts: MyAccounts, request: Request, response: Response) -> dict:
+    """With email sending, a code goes to the email first: the answer is {"confirm": true}."""
     try:
+        if accounts.by_email:
+            await accounts.start_sign_up(body.name, body.email, body.password.get_secret_value())
+            response.status_code = 202
+            return {"confirm": True}
         found = await accounts.sign_up(body.name, body.email, body.password.get_secret_value())
     except AccountError as error:
         raise HTTPException(409, str(error)) from error
+    await _note_visit(accounts, request, found[1], "signup", body)
+    return await _welcome(accounts, response, *found)
+
+
+@router.put("/new", status_code=201)
+async def confirm_sign_up(body: Confirm, accounts: MyAccounts, request: Request, response: Response) -> dict:
+    try:
+        found = await accounts.finish_sign_up(body.email, body.code)
+    except AccountError as error:
+        raise HTTPException(400, str(error)) from error
     await _note_visit(accounts, request, found[1], "signup", body)
     return await _welcome(accounts, response, *found)
 

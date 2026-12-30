@@ -212,7 +212,8 @@ class Gateway:
     async def _run(
         self, tool: Tool, value: BaseModel, call_id: UUID, risk: int, run: RunRef, send: Send
     ) -> str:
-        await self._show(call_id, send)
+        # The card is fetched while the tool works: someone may be waiting to hear the result.
+        showing = asyncio.create_task(self._show(call_id, send))
         status, result, error = "executed", None, None
         spoken = ""
         artifacts = []
@@ -235,6 +236,8 @@ class Gateway:
             log.error("Tool %s failed: %s", tool.name, type(problem).__name__)
             status = "unknown" if risk >= 1 else "failed"
             error = "It took too long." if isinstance(problem, TimeoutError) else "It stopped early."
+        finally:
+            await showing  # the "working" card must not arrive after the finished one
         await self.actions.finish_call(call_id, status, result, error, tool.untrusted_output)
         await self._show(call_id, send)
         for item in artifacts:

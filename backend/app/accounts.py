@@ -66,6 +66,15 @@ class _Code:
     tries: int = MAX_WRONG
 
 
+@dataclass
+class _NewAccount:
+    """A sign-up that waits for the code sent to its email. The password is already scrambled."""
+    name: str
+    hashed: str
+    old_owner: bool
+    code: _Code
+
+
 def _scramble(password: str, salt: bytes) -> str:
     return hashlib.scrypt(
         password.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 1024 * 1024
@@ -89,6 +98,7 @@ class Accounts:
         self._tries: dict[str, _Tries] = {}  # "email|address", or "change|person" for a new password
         self._wrong: dict[str, list[float]] = {}  # email: times of wrong passwords from anywhere
         self._codes: dict[str, _Code] = {}
+        self._new: dict[str, _NewAccount] = {}  # email: sign-up waiting for its code
         self._scrambling = asyncio.Semaphore(2)  # each needs 32 MB of memory
         self._waiting = 0
         self._unknown: dict[str, float] = {}  # token hash: when it was found wrong
@@ -123,10 +133,45 @@ class Accounts:
     # ---------- Sign up and log in ----------
 
     async def sign_up(self, name: str, email: str, password: str) -> tuple[str, Person]:
+        """Without email sending (A1 on one's own laptop): the account is made at once."""
         hashed = await self._hash(password)
+        return await self._create(name, email, hashed, await self._is_old_owner(password))
+
+    async def start_sign_up(self, name: str, email: str, password: str) -> None:
+        """With email sending: a code goes to the email first, so nobody can sign up with an
+        email that is not theirs."""
+        if await self.pool.fetchval("SELECT true FROM users WHERE email = $1", email):
+            raise AccountError("This email already has an account. Log in instead.")
+        now = time.monotonic()
+        self._new = {e: n for e, n in self._new.items() if n.code.until > now}
+        waiting = self._new.get(email)
+        if waiting and waiting.code.until - CODE_SECONDS > now - CODE_GAP:
+            raise AccountError("A code was sent less than a minute ago. Check your email and spam folder.")
+        code = f"{secrets.randbelow(10**8):08}"
+        self._new[email] = _NewAccount(
+            name, await self._hash(password), await self._is_old_owner(password),
+            _Code(_digest(code), now + CODE_SECONDS),
+        )
+        self._email(email, code, "confirm your email and finish signing up to A1",
+                    "If you did not sign up, ignore this email. No account was made.")
+
+    async def finish_sign_up(self, email: str, code: str) -> tuple[str, Person]:
+        waiting = self._new.get(email)
+        wrong = AccountError("The code is not right or has expired. Check it, or sign up again.")
+        if waiting is None or waiting.code.until < time.monotonic():
+            raise wrong
+        if not hmac.compare_digest(_digest(code), waiting.code.digest):
+            waiting.code.tries -= 1
+            if waiting.code.tries <= 0:
+                del self._new[email]
+            raise wrong
+        del self._new[email]
+        return await self._create(waiting.name, email, waiting.hashed, waiting.old_owner)
+
+    async def _create(self, name: str, email: str, hashed: str, old_owner: bool) -> tuple[str, Person]:
         person_id = None
         try:
-            if await self._is_old_owner(password):
+            if old_owner:
                 person_id = await self.pool.fetchval(
                     "UPDATE users SET email = $1, display_name = $2, password = $3 "
                     "WHERE email = $4 AND password IS NULL RETURNING id",
@@ -329,9 +374,8 @@ class Accounts:
             return
         code = f"{secrets.randbelow(10**8):08}"
         if self.by_email:
-            task = asyncio.create_task(asyncio.to_thread(self._send, email, code))
-            self._sending.add(task)
-            task.add_done_callback(self._sent)
+            self._email(email, code, "choose a new A1 password",
+                        "If you did not ask for this, ignore this email. Your password has not changed.")
         else:
             # Reading this file proves that you can use the computer where A1 runs.
             self.code_file.parent.mkdir(parents=True, exist_ok=True)
@@ -340,15 +384,17 @@ class Accounts:
             )
         self._codes[email] = _Code(_digest(code), now + CODE_SECONDS)
 
-    def _send(self, email: str, code: str) -> None:
+    def _email(self, email: str, code: str, purpose: str, otherwise: str) -> None:
+        task = asyncio.create_task(asyncio.to_thread(self._send, email, code, purpose, otherwise))
+        self._sending.add(task)
+        task.add_done_callback(self._sent)
+
+    def _send(self, email: str, code: str, purpose: str, otherwise: str) -> None:
         message = EmailMessage()
         message["Subject"] = "Your A1 code"
         message["From"] = self.settings.smtp_user
         message["To"] = email
-        message.set_content(
-            f"Your code to choose a new A1 password: {code}\n\nIt works for 10 minutes. "
-            "If you did not ask for this, ignore this email. Your password has not changed.\n"
-        )
+        message.set_content(f"Your code to {purpose}: {code}\n\nIt works for 10 minutes. {otherwise}\n")
         with smtplib.SMTP(self.settings.smtp_host, self.settings.smtp_port, timeout=20) as server:
             server.starttls(context=ssl.create_default_context())
             server.login(self.settings.smtp_user, self.settings.smtp_password.get_secret_value())
@@ -357,7 +403,7 @@ class Accounts:
     def _sent(self, task: asyncio.Task) -> None:
         self._sending.discard(task)
         if not task.cancelled() and (error := task.exception()):
-            log.error("The reset email was not sent: %s", type(error).__name__)
+            log.error("The code email was not sent: %s", type(error).__name__)
 
     async def finish_reset(self, email: str, code: str, password: str) -> tuple[str, Person]:
         saved = self._codes.get(email)

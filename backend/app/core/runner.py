@@ -13,10 +13,11 @@ from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.core.context import build_messages, build_system, last_opened_site
 from app.core.llm import LLM, InvalidToolCall, LLMError, Source, ToolCall, Usage
+from app.core.quick import is_quick, quick_call, shorts_open
 from app.core.registry import Agent
 from app.core.spoken import asks_for_more, language_hint, to_say
 from app.db.actions import ActionStore
@@ -102,22 +103,31 @@ class Runner:
         safe_text = redact(text)
         if safe_text != text:
             await send({"type": "redacted", "text": safe_text})
-        # Started now, so that it costs almost no extra time.
-        checking = asyncio.create_task(self._check_harm(safe_text))
+        voice = channel == "voice"
+        # A short spoken command such as "pause" is harmless and needs no AI at all.
+        quick = voice and is_quick(safe_text)
+        # Started now, so that it costs almost no extra time. In voice mode the AI does not wait
+        # for it: nothing is said or done before it answers.
+        checking = None if quick else asyncio.create_task(self._check_harm(safe_text))
         if conversation_id is None:
-            conversation_id, _ = await asyncio.gather(
-                self.store.create_conversation(safe_text, private, rag), self.jobs.hurry()
-            )
+            # Older chats are tidied sooner. Nobody waits for that.
+            hurrying = asyncio.create_task(self.jobs.hurry())
+            _background.add(hurrying)
+            hurrying.add_done_callback(_hurried)
+            conversation_id = await self.store.create_conversation(safe_text, private, rag)
             await send({"type": "conversation", "id": str(conversation_id)})
 
         agent = self.agents["orchestrator"]
         turn, memories, verdict, problem = await asyncio.gather(
             self.store.start_turn(conversation_id, safe_text, channel, agent.config.version, rag),
-            self._recall(safe_text),
-            checking,
+            _nothing() if quick else self._recall(safe_text),
+            _ok() if voice else checking,
             self._limit_reached(),
         )
+        cleared = checking if voice else None
         if turn is None:
+            if cleared:
+                cleared.cancel()
             await send({"type": "error", "message": "This chat no longer exists. Start a new one."})
             return
         run_id, context = turn
@@ -132,6 +142,8 @@ class Runner:
         )
         run = RunRef(run_id, conversation_id, "orchestrator", channel)
         if problem:
+            if cleared:
+                cleared.cancel()
             await self.store.save_step(run, [], "failed", None, problem)
             await send({"type": "error", "message": problem})
             return
@@ -143,8 +155,12 @@ class Runner:
             await send({"type": "done"})
             return
         try:
-            await self._report(send, await self._in_time(self._run(send, run, context, memories)))
+            await self._report(
+                send, await self._in_time(self._run(send, run, context, memories, cleared))
+            )
         finally:
+            if cleared:
+                cleared.cancel()
             await asyncio.shield(self.jobs.schedule_tidy(conversation_id))
 
     async def _limit_reached(self) -> str | None:
@@ -278,7 +294,9 @@ class Runner:
     ) -> None:
         """Runs a specialist and hands its answer back as the result of the call.
 
-        `say` is there if the answer of a web search may be spoken as it is.
+        `say` is there in voice mode when this was all the user asked for. The specialist's answer
+        is then spoken as it is, without asking the Orchestrator again: a web search with sources,
+        or work in which a tool really ran.
         """
         agent = self.agents.get(request.agent)
         if agent is None or not agent.config.enabled or request.agent in ("orchestrator", "memory"):
@@ -324,9 +342,14 @@ class Runner:
             outcome = await self._run_specialist(send, run, context)
             if outcome.status == "waiting":
                 await self.store.set_waiting(parent.id)
-            elif say and agent.web_search and outcome.status == "completed":
-                if not outcome.text.startswith(NO_SOURCES):
-                    await say(outcome.text)  # before the photo, which can take longer
+            elif say and outcome.status == "completed":
+                if agent.web_search:
+                    if not outcome.text.startswith(NO_SOURCES):
+                        await say(outcome.text)  # before the photo, which can take longer
+                elif agent.tools and any(
+                    c["status"] == "executed" for c in (await self.store.load_context(run)).calls
+                ):
+                    await say(outcome.text)
             if photo:
                 await photo  # not later: the card must belong to this answer
         finally:
@@ -378,9 +401,18 @@ class Runner:
             await send({"type": "tool", "card": card})
 
     async def _run(
-        self, send: Send, run: RunRef, context: Context, memories: list[str] | None = None
+        self,
+        send: Send,
+        run: RunRef,
+        context: Context,
+        memories: list[str] | None = None,
+        cleared: "asyncio.Task[str] | None" = None,
     ) -> Outcome:
-        """Calls the model until it answers, needs approval or fails."""
+        """Calls the model until it answers, needs approval or fails.
+
+        `cleared` is the safety check of the message, when it is still running. Nothing is said
+        or done before it has answered.
+        """
         agent = self.agents[run.agent_name]
         limit = agent.config.max_tool_calls
         is_top = run.parent_run_id is None
@@ -407,6 +439,14 @@ class Runner:
             # Shielded so that pressing Stop still saves what was said.
             await asyncio.shield(self.store.save_step(run, blocks, status, spent, error))
 
+        async def check_first() -> None:
+            nonlocal cleared
+            if cleared is None:
+                return
+            verdict, cleared = await cleared, None
+            if verdict in REPLIES:
+                raise _Refused(verdict)
+
         def take_text() -> list[dict]:
             blocks = [{"type": "text", "text": "".join(text)}] if text else []
             text.clear()
@@ -415,7 +455,11 @@ class Runner:
         async def say(result: str) -> None:
             """Voice mode: says a result at once. Saying nothing here lets the model answer."""
             words = redact(to_say(result, _last_user_text(context)))
-            if words and not unsupported_claims(words):
+            # A claim such as "I sent it" only when the log shows that the tool really ran.
+            if words and (
+                not unsupported_claims(words)
+                or not correction(words, await self.actions.executed_in_turn(run.id))
+            ):
                 text.append(words)
                 await send({"type": "delta", "text": f"{words}\n"})
 
@@ -437,9 +481,24 @@ class Runner:
 
                 calls: list[ToolCall] = []
                 sources: list[Source] = []
-                stream = self.llm.stream(
-                    system, build_messages(context), tools, agent.config.effort, agent.web_search
+                command = (
+                    quick_call(_last_user_text(context), shorts_open(context.history))
+                    if is_top and run.channel == "voice" and not used else None
                 )
+                if command and command[0] in agent.tools:
+                    # A short command: the same call the AI would make, without asking it.
+                    calls.append(ToolCall(f"quick_{uuid4().hex[:20]}", *command))
+                    stream = _no_stream()
+                elif is_top and run.channel == "voice":
+                    stream = self.llm.stream(
+                        system, build_messages(context), tools, agent.config.effort,
+                        agent.web_search, fast=True,
+                    )
+                else:
+                    stream = self.llm.stream(
+                        system, build_messages(context), tools, agent.config.effort,
+                        agent.web_search,
+                    )
                 try:
                     async for item in stream:
                         if isinstance(item, Usage):
@@ -454,6 +513,7 @@ class Runner:
                         elif isinstance(item, Source):
                             sources.append(item)
                         else:
+                            await check_first()
                             text.append(item)
                             if is_top:
                                 await send({"type": "delta", "text": item})
@@ -466,6 +526,7 @@ class Runner:
                         await send({"type": "replace", "text": ""})
                     text.clear()
                     continue
+                await check_first()
                 if not text and not calls:
                     raise LLMError("The AI service sent an empty reply. Please try again.")
 
@@ -492,15 +553,19 @@ class Runner:
                     {"type": "tool_use", "id": c.id, "name": c.name, "input": c.input}
                     for c in calls
                 ]
-                await save([*take_text(), *asked], None)
-                for call in calls:
-                    spoken = await self.gateway.submit(
-                        agent, run, call, context.saw_untrusted, send, delegate
-                    )
-                    if spoken and len(calls) == 1 and is_all(call):
-                        await say(spoken)
-                    if call.name in agent.tools and agent.tools[call.name].untrusted_output:
-                        context.saw_untrusted = True
+                # Saved while the first call already starts: each trip to the database takes time.
+                saving = asyncio.create_task(save([*take_text(), *asked], None))
+                try:
+                    for call in calls:
+                        spoken = await self.gateway.submit(
+                            agent, run, call, context.saw_untrusted, send, delegate
+                        )
+                        if spoken and len(calls) == 1 and is_all(call):
+                            await say(spoken)
+                        if call.name in agent.tools and agent.tools[call.name].untrusted_output:
+                            context.saw_untrusted = True
+                finally:
+                    await saving
 
                 if text:  # already said
                     answer = "".join(text)
@@ -515,6 +580,13 @@ class Runner:
                     if c["run_id"] == str(run.id) and c["model_call_id"] in ids
                 ):
                     return Outcome("waiting")
+        except _Refused as refused:
+            reply = REPLIES[refused.verdict]
+            text.clear()
+            await self.actions.log_guardrail(run.id, "input", refused.verdict, "blocked")
+            await save([{"type": "text", "text": reply}], "completed")
+            await send({"type": "delta", "text": reply})
+            return Outcome("completed", reply)
         except asyncio.CancelledError:
             await save(take_text(), "cancelled")
             raise
@@ -552,6 +624,33 @@ def without_new_links(task: str, user_text: str) -> str:
     return _LINK.sub(
         lambda m: m[0] if m[0].rstrip(".,;:!?)") in user_text else "[link removed]", task
     )
+
+
+_background: set[asyncio.Task] = set()
+
+
+def _hurried(task: asyncio.Task) -> None:
+    _background.discard(task)
+    if not task.cancelled() and task.exception():
+        log.error("Could not hurry the tidying: %s", type(task.exception()).__name__)
+
+
+class _Refused(Exception):
+    def __init__(self, verdict: str):
+        self.verdict = verdict
+
+
+async def _nothing() -> list[str]:
+    return []
+
+
+async def _ok() -> str:
+    return "ok"
+
+
+async def _no_stream():
+    return
+    yield
 
 
 def _last_user_text(context: Context) -> str:

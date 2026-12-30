@@ -56,6 +56,7 @@ TRIES = {
     ("POST", "/api/login"): [Limit(20, 60)],
     ("PUT", "/api/login/password"): [Limit(10, 60)],
     ("POST", "/api/login/new"): [Limit(5, 3600), Limit(60, 3600, keep=1)],
+    ("PUT", "/api/login/new"): [Limit(20, 3600)],
     ("POST", "/api/login/reset"): [Limit(5, 3600), Limit(100, 3600, keep=1)],
     ("PUT", "/api/login/reset"): [Limit(20, 3600)],
     ("POST", "/api/devices/pair"): [Limit(10, 600), Limit(30, 60, keep=1)],

@@ -137,8 +137,12 @@ const sendLogin = <T = { user: User }>(method: string, path: string, body: objec
 
 export const getLogin = () => request<Login>('/api/login')
 
+/** With email sending, the answer is { confirm: true }: a code was sent to the email first. */
 export const signUp = (name: string, email: string, password: string) =>
-  sendLogin('POST', '/new', { name, email, password, ...visit() })
+  sendLogin<{ user: User } | { confirm: true }>('POST', '/new', { name, email, password, ...visit() })
+
+export const confirmSignUp = (email: string, code: string) =>
+  sendLogin('PUT', '/new', { email, code, ...visit() })
 
 export const logIn = (email: string, password: string) => sendLogin('POST', '', { email, password, ...visit() })
 

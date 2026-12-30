@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from 'react'
 import Logo from '../../Logo'
-import { finishReset, logIn, signUp, startReset, type Login, type User } from '../../lib/api'
+import { confirmSignUp, finishReset, logIn, signUp, startReset, type Login, type User } from '../../lib/api'
 import { IDLE_NOTE } from '../../lib/idle'
 import { go, useRoute } from '../../lib/route'
 
 type Props = { login: Login | null; failed: string | null; onLogin: (user: User) => void }
-type View = 'start' | 'login' | 'signup' | 'forgot' | 'code'
+type View = 'start' | 'login' | 'signup' | 'forgot' | 'code' | 'confirm'
 
-const VIEWS: View[] = ['login', 'signup', 'forgot', 'code']
-const SUBMIT = { login: 'Log in', signup: 'Sign up', forgot: 'Get a code', code: 'Save new password' }
+const VIEWS: View[] = ['login', 'signup', 'forgot', 'code', 'confirm']
+const SUBMIT = {
+  login: 'Log in', signup: 'Sign up', forgot: 'Get a code', code: 'Save new password', confirm: 'Confirm email',
+}
 
 export default function FirstPage({ login, failed, onLogin }: Props) {
   const { hash } = useRoute()
@@ -27,7 +29,7 @@ export default function FirstPage({ login, failed, onLogin }: Props) {
   })
 
   // The code belongs to an email, which is gone after a refresh.
-  const view: View = asked === 'code' && !email ? 'forgot' : asked
+  const view: View = asked === 'code' && !email ? 'forgot' : asked === 'confirm' && !email ? 'signup' : asked
 
   // Also for Back and Forward. The email stays, because the next form needs it too.
   const [shown, setShown] = useState(view)
@@ -53,10 +55,17 @@ export default function FirstPage({ login, failed, onLogin }: Props) {
       if (view === 'forgot') {
         await startReset(email)
         show('code')
+      } else if (view === 'signup') {
+        const answer = await signUp(name.trim(), email, password)
+        if ('user' in answer) {
+          onLogin(answer.user)
+          return
+        }
+        show('confirm')
       } else {
         const { user } = await (
           view === 'code' ? finishReset(email, code.trim(), password)
-          : view === 'signup' ? signUp(name.trim(), email, password)
+          : view === 'confirm' ? confirmSignUp(email, code.trim())
           : logIn(email, password)
         )
         onLogin(user)
@@ -122,6 +131,9 @@ export default function FirstPage({ login, failed, onLogin }: Props) {
                 It works for 10 minutes.
               </p>
             )}
+            {view === 'confirm' && (
+              <p>We sent an 8-digit code to {email}. Type it here to finish signing up. Check your spam folder too. It works for 10 minutes.</p>
+            )}
             {view === 'signup' && (
               <label>
                 Your name
@@ -131,7 +143,7 @@ export default function FirstPage({ login, failed, onLogin }: Props) {
                 />
               </label>
             )}
-            {view !== 'code' && (
+            {view !== 'code' && view !== 'confirm' && (
               <label>
                 Email
                 <input
@@ -141,7 +153,7 @@ export default function FirstPage({ login, failed, onLogin }: Props) {
                 />
               </label>
             )}
-            {view === 'code' && (
+            {(view === 'code' || view === 'confirm') && (
               <label>
                 8-digit code
                 <input
@@ -151,7 +163,7 @@ export default function FirstPage({ login, failed, onLogin }: Props) {
                 />
               </label>
             )}
-            {view !== 'forgot' && (
+            {view !== 'forgot' && view !== 'confirm' && (
               <label>
                 {view === 'login' ? 'Password' : `${view === 'code' ? 'New password' : 'Password'} (8 or more characters)`}
                 <input
@@ -169,6 +181,9 @@ export default function FirstPage({ login, failed, onLogin }: Props) {
             )}
             {view === 'code' && (
               <button type="button" className="link" onClick={() => show('forgot')}>Get a new code</button>
+            )}
+            {view === 'confirm' && (
+              <button type="button" className="link" onClick={() => show('signup')}>Wrong email or no code? Sign up again</button>
             )}
             {view !== 'login' && (
               <button type="button" className="link" onClick={() => show('login')}>

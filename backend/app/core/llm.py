@@ -70,12 +70,14 @@ class LLM(Protocol):
         effort: str,
         web_search: bool = False,
         background: bool = False,
+        fast: bool = False,
     ) -> AsyncIterator[str | ToolCall | Source | Usage]:
         """Yields pieces of text, then any tool calls or sources, then one Usage.
 
         Each tool is {"name", "description", "input_schema"}. With `web_search`, the
         provider searches the web itself and the text cites its sources as [1], [2].
         `background` work uses the smaller models first, to leave the best for the user.
+        `fast`: someone is waiting to hear the answer, so the quickest model goes first.
         """
 
 
@@ -110,6 +112,9 @@ def to_openai(messages: list[dict]) -> list[dict]:
     return result
 
 
+FASTEST = "openai/gpt-oss-20b"  # about twice as fast as the bigger models on Groq
+
+
 class GroqLLM:
     def __init__(self, client: httpx.AsyncClient, models: list[str]):
         self.client = client
@@ -124,11 +129,14 @@ class GroqLLM:
         effort: str,
         web_search: bool = False,
         background: bool = False,
+        fast: bool = False,
     ) -> AsyncIterator[str | ToolCall | Source | Usage]:
         # Only some models can search the web.
         models = [m for m in self.models if not web_search or m.startswith("openai/gpt-oss")]
         if background:
             models.reverse()
+        elif fast:
+            models.sort(key=lambda model: model != FASTEST)
         failed = False  # a model answered with an error, not with a limit
         for round_number in range(MAX_ROUNDS):
             queue = list(models)

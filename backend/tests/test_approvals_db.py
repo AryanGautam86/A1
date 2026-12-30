@@ -30,6 +30,11 @@ class Mail(BaseModel):
     to: str = Field(title="To", min_length=1)
 
 
+class Volume(BaseModel):
+    change: int = 0
+    nothing_else: bool = False
+
+
 class ScriptedLLM:
     """Answers from a list, one entry per model call."""
 
@@ -37,7 +42,7 @@ class ScriptedLLM:
         self.script, self.seen, self.systems = [], [], []
 
     async def stream(
-        self, system, messages, tools, effort, web_search=False, background=False
+        self, system, messages, tools, effort, web_search=False, background=False, fast=False
     ):
         self.seen.append(messages)
         self.systems.append(system)
@@ -77,12 +82,19 @@ class World:
             )
             return Agent(config=config, prompt="p", tools={t.name: t for t in tools})
 
+        async def louder(value, context):
+            self.sent.append(f"volume {value.change}")
+            return ToolOutput("Volume is 60%.", spoken="Volume 60.")
+
         mail = Tool("mail", "Send mail", "d", Mail, run)
-        gateway = Gateway(self.actions, self.store, {"mail": risk, DELEGATE: 0}, None)
+        volume = Tool("set_volume", "Change the volume", "d", Volume, louder)
+        gateway = Gateway(
+            self.actions, self.store, {"mail": risk, "set_volume": 0, DELEGATE: 0}, None
+        )
         self.runner = Runner(
             self.store, self.actions, gateway, self.llm,
             {
-                "orchestrator": agent("orchestrator", [mail, DELEGATE_TOOL]),
+                "orchestrator": agent("orchestrator", [mail, volume, DELEGATE_TOOL]),
                 "post": agent("post", [mail]),
             },
             MemoryStore(pool, user_id, NoVectors()),
@@ -346,3 +358,56 @@ def test_unknown_specialist_gives_an_answer_not_a_crash():
         assert world.events[-1]["type"] == "done"
 
     with_world(test)
+
+
+def said(world):
+    return "".join(e["text"] for e in world.events if e["type"] == "delta")
+
+
+def test_a_spoken_command_needs_no_ai():
+    async def test(world):
+        conversation = await world.store.create_conversation("test")
+        await world.runner.message(world.send, "Volume up.", "voice", conversation)
+        assert world.sent == ["volume 10"] and world.llm.seen == []
+        assert said(world) == "Volume 60.\n" and world.events[-1]["type"] == "done"
+        # The same words typed in Normal mode still go to the AI.
+        world.llm.script = [["Done."]]
+        await world.runner.message(world.send, "Volume up.", "text", conversation)
+        assert len(world.llm.seen) == 1
+
+    with_world(test)
+
+
+class SlowRefusal:
+    async def check(self, text):
+        await asyncio.sleep(0.3)
+        return "harmful"
+
+
+def test_in_voice_mode_nothing_is_said_or_done_before_the_safety_check():
+    async def test(world):
+        world.runner.harm = SlowRefusal()
+        conversation = await world.store.create_conversation("test")
+        world.llm.script = [["Sure, ", mail_call()]]
+        await world.runner.message(world.send, "mail priya", "voice", conversation)
+        assert world.sent == [] and world.llm.seen  # the AI started at once
+        assert said(world).startswith("I can't help with that")
+        texts = [m["text"] for m in await world.store.get_messages(conversation)]
+        assert texts == ["mail priya", said(world)]
+
+    with_world(test, risk=0)
+
+
+def test_in_voice_mode_a_specialists_answer_is_said_without_asking_again():
+    async def test(world):
+        conversation = await world.store.create_conversation("test")
+        ask = ToolCall(f"d{uuid4()}", DELEGATE, {"agent": "post", "task": "mail priya",
+                                                 "nothing_else": True})
+        # No third answer: the Orchestrator is not asked again.
+        world.llm.script = [[ask], [mail_call()], ["Priya has the mail now."]]
+        await world.runner.message(world.send, "mail priya", "voice", conversation)
+        assert world.sent == ["priya"] and world.llm.script == []
+        assert said(world) == "Priya has the mail now.\n"
+        assert world.events[-1]["type"] == "done"
+
+    with_world(test, risk=0)

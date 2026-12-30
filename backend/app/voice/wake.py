@@ -21,6 +21,7 @@ import httpx
 import numpy as np
 
 from app.config import BACKEND_DIR
+from app.core.quick import is_quick
 
 log = logging.getLogger("uvicorn.error")
 
@@ -52,6 +53,11 @@ _LIKE_NAME = re.compile(
 # What the speech service writes for a noise or a breath, without anything said.
 _NOT_SAID = re.compile(r"\W*(?:thank you|thanks for watching|you|bye|okay|uh|um|hmm)\W*$", re.I)
 INSIDE = re.compile(r"\b(?:a|ay)[\s,.-]*(?:1|one)\b", re.I)
+# Words after which the user is probably not finished yet: "play the ...", "call my ...".
+UNFINISHED = re.compile(
+    r"\b(?:and|or|but|the|a|an|to|of|for|with|in|on|at|my|your|is|are|about|from|then|so|"
+    r"because|like|um|uh|er|me|this|that|some|please)\W*$", re.I,
+)
 
 
 def is_called(text: str) -> bool:
@@ -180,7 +186,9 @@ class Listener:
     EVERY = 1.0  # seconds between looks over music or a voice that goes on
     LOUD_LONGEST = 4.0  # over music a request has no silence at its end
     MUSIC = 10.0  # seconds after long sound in which a short pause does not end the song
-    END = 0.9  # seconds of silence that end a request
+    END = 0.6  # seconds of silence that end a request
+    UNFINISHED_END = 0.9  # when the last word sounds unfinished, such as "and" or "the"
+    READ_HERE = 8.0  # a request this short is read here first, which takes a moment only
     PATIENCE = 6.0  # seconds to wait for a request after the name
     LONGEST = 30.0
     AWAKE = 60.0  # after the name, a request or A1's answer, the next request needs no name this long
@@ -218,6 +226,7 @@ class Listener:
         self.checked = 0
         self.silent = 0
         self.patience = 0
+        self.heard: str | None = None  # read here at the end of the request
         self.tail = 0  # windows in which sound after A1 stopped may still be its own voice
 
     def expect_answer(self) -> None:
@@ -314,6 +323,22 @@ class Listener:
         self.words = words
         return same
 
+    async def _finished(self) -> bool:
+        """After a short pause: True unless the words so far sound unfinished.
+
+        A short request is read here once, which also lets a command skip the speech service.
+        """
+        if self.loud or len(self.sound) >= self._windows(self.LONGEST):
+            return True
+        if len(self.sound) > self._windows(self.READ_HERE + self.BEFORE):
+            return self.silent >= self._windows(self.UNFINISHED_END - 0.2)
+        if self.heard is None:
+            self.heard = (await self.read(np.concatenate(self.sound))).strip()
+        return (
+            UNFINISHED.search(self.heard) is None
+            or self.silent >= self._windows(self.UNFINISHED_END - 0.2)
+        )
+
     async def _collect(self, window: np.ndarray, speech: bool) -> None:
         if not self.sound:
             if not speech:
@@ -326,6 +351,8 @@ class Listener:
         else:
             self.sound.append(window)
         self.silent = 0 if speech else self.silent + 1
+        if speech:
+            self.heard = None  # the user goes on, so it is read again at the next pause
         if self.free and len(self.sound) >= self._windows(self.AWAKE_LONGEST):
             # No pause for this long: a song or a video, not the user. Nothing is sent.
             self._wait()
@@ -336,11 +363,17 @@ class Listener:
             self.LONGEST
         ) and not (self.loud and await self._said_all()):
             return
+        if not await self._finished():
+            return
         sound = np.concatenate(self.sound)
-        named, loud, free = self.named, self.loud, self.free
+        named, loud, free, heard = self.named, self.loud, self.free, self.heard
         self._wait()
         await self.send({"type": "understanding"})
-        text = without_name(await self.understand(to_wav(sound)), named or free)
+        if heard is not None and is_quick(without_name(heard, named or free)):
+            # A short command such as "pause", read here: the speech service is not needed.
+            text = without_name(heard, named or free)
+        else:
+            text = without_name(await self.understand(to_wav(sound)), named or free)
         if free and (not re.search(r"\w", text) or _NOT_SAID.match(text)):
             await self.send({"type": "sleep"})  # a noise, not words: A1 keeps listening
         elif re.search(r"\w", text):

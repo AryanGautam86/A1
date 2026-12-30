@@ -5,11 +5,15 @@ import { getVoiceName, getVoiceRate } from '../../lib/settings'
 import { tidyNumbers } from '../../lib/text'
 
 let pending = ''
+// The first words of a reply may be said at a comma, so that A1 starts talking sooner.
+let started = false
+const FIRST_WORDS = 8
 let onTalk: ((text: string | null) => void) | null = null
 let whenQuiet: (() => void)[] = []
 
 function quiet() {
   if (speechSynthesis.speaking || speechSynthesis.pending) return
+  if (!pending) started = false
   onTalk?.(null)
   const waiting = whenQuiet
   whenQuiet = []
@@ -39,8 +43,13 @@ export const speaker = {
   },
   add(text: string) {
     pending += text
-    const end = Math.max(...['. ', '? ', '! ', '। ', '\n'].map((mark) => pending.lastIndexOf(mark)))
+    let end = Math.max(...['. ', '? ', '! ', '। ', '\n'].map((mark) => pending.lastIndexOf(mark)))
+    if (end < 0 && !started) {
+      const comma = pending.indexOf(', ')
+      if (comma >= 0 && pending.slice(0, comma).trim().split(/\s+/).length >= FIRST_WORDS) end = comma
+    }
     if (end >= 0) {
+      started = true
       say(pending.slice(0, end + 1))
       pending = pending.slice(end + 1)
     }
@@ -53,6 +62,7 @@ export const speaker = {
   finish() {
     say(pending)
     pending = ''
+    started = false
   },
   /** Waits in the middle of a sentence, because the user may be speaking. */
   hold() {
@@ -63,6 +73,7 @@ export const speaker = {
   },
   stop() {
     pending = ''
+    started = false
     whenQuiet = []
     speechSynthesis.cancel()
     speechSynthesis.resume()
