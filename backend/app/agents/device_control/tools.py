@@ -387,7 +387,13 @@ async def open_website(value: OpenWebsite, context: ToolContext) -> ToolOutput:
     if opened is None:
         raise ToolError("The browser did not answer. Nothing was opened.")
     if opened:
-        return ToolOutput(f"{_site(url)} was opened in a new browser tab.", spoken=f"Opening {_site(url)}.")
+        text = f"{_site(url)} was opened in a new browser tab."
+        if "youtube." in _site(url):
+            text += (
+                " A1 cannot use that tab from this device: no Shorts, results or scrolling there. To "
+                "play a song or video, use play_on_youtube, which plays it inside A1's page."
+            )
+        return ToolOutput(text, spoken=f"Opening {_site(url)}.")
     return ToolOutput(
         f"The browser blocked the new tab, so a button to open {_site(url)} is on the screen.",
         spoken=(

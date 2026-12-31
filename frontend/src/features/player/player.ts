@@ -96,7 +96,25 @@ function loadApi(): Promise<YTNamespace> {
   return api
 }
 
+// A song asked for while A1's tab was behind another tab, such as YouTube that A1 opened. A phone
+// never starts a video in a hidden tab, so it starts when the user comes back to A1.
+let later: Video[] | null = null
+const hidden = () => document.visibilityState === 'hidden'
+
+const behind = (title = 'The song') => ({
+  ok: false,
+  text: `${title} is ready. A1's tab is behind another tab: go back to the A1 tab and it starts there.`,
+})
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !later) return
+  const videos = later
+  later = null
+  void play(videos)
+})
+
 function close() {
+  later = null
   player?.stopVideo()
   current = null
   box?.classList.remove('open')
@@ -176,6 +194,11 @@ function waitFor(seconds: number): Promise<'playing' | 'refused' | 'waiting'> {
 }
 
 async function play(videos: Video[]): Promise<Answer> {
+  later = null
+  if (hidden()) {
+    later = videos
+    return behind(videos[0]?.title)
+  }
   const end = Date.now() + 16_000 // A1 waits 20 seconds for the answer
   for (const video of videos.slice(0, 5)) {
     const left = (end - Date.now()) / 1000
@@ -203,6 +226,11 @@ async function play(videos: Video[]): Promise<Answer> {
     const what = await outcome
     if (what === 'refused') continue
     const state = made.getPlayerState()
+    if (what === 'waiting' && state !== PLAYING && state !== BUFFERING && hidden()) {
+      // The user went to another tab while it loaded.
+      later = videos.slice(videos.indexOf(video))
+      return behind(video.title)
+    }
     if (what === 'waiting' && state !== PLAYING && state !== BUFFERING) {
       // The browser did not let it start by itself.
       return { ok: false, text: `${video.title} is on the screen. Tap play to start it.` }
