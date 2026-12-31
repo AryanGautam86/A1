@@ -29,6 +29,7 @@ type YTPlayer = {
   getPlaybackRate(): number
   setPlaybackRate(rate: number): void
   getIframe(): HTMLIFrameElement
+  getVideoUrl(): string
 }
 type YTNamespace = {
   Player: new (element: HTMLElement, options: object) => YTPlayer
@@ -50,8 +51,31 @@ let label: HTMLSpanElement | null = null
 let player: YTPlayer | null = null
 let ready: Promise<YTPlayer> | null = null
 let current: Video | null = null
+let trying = '' // the video a play is waiting for
 // Each play waits for the first of: playing, refused (an error), or time up.
 let settle: ((what: 'playing' | 'refused') => void) | null = null
+// Phones let a page start sound only after the user has touched it once. Voice mode listens
+// without a tap, so the first video may start without sound, and the next touch turns it on.
+let silenced = false
+let soundButton: HTMLButtonElement | null = null
+
+const mayPlaySound = () => navigator.userActivation?.hasBeenActive ?? true
+
+function soundOn() {
+  if (!silenced || !player) return
+  silenced = false
+  player.unMute()
+  player.playVideo()
+  soundButton?.classList.remove('open')
+}
+
+function silence(made: YTPlayer) {
+  silenced = true
+  made.mute()
+  soundButton?.classList.add('open')
+  // Any touch on A1 counts, not only on the video.
+  document.addEventListener('pointerdown', soundOn, { once: true, capture: true })
+}
 
 function loadApi(): Promise<YTNamespace> {
   api ??= new Promise((resolve, reject) => {
@@ -93,8 +117,13 @@ function makeBox(): HTMLDivElement {
   shut.setAttribute('aria-label', 'Close the video')
   shut.onclick = close
   bar.append(label, shut)
+  soundButton = document.createElement('button')
+  soundButton.type = 'button'
+  soundButton.className = 'a1-player-sound'
+  soundButton.textContent = 'Tap for sound'
+  soundButton.onclick = soundOn
   const screen = document.createElement('div')
-  element.append(bar, screen)
+  element.append(bar, soundButton, screen)
   document.body.append(element)
   return element
 }
@@ -103,20 +132,25 @@ async function getPlayer(first: string): Promise<YTPlayer> {
   if (ready) return ready
   ready = loadApi().then((YT) => {
     box ??= makeBox()
+    box.classList.add('open') // a hidden player may never get ready
     const screen = box.lastElementChild as HTMLElement
     return new Promise<YTPlayer>((resolve) => {
       const made: YTPlayer = new YT.Player(screen, {
         videoId: first,
         width: '100%',
         height: '100%',
-        playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+        // Without sound, a phone lets it start by itself.
+        playerVars: { autoplay: 1, playsinline: 1, rel: 0, mute: mayPlaySound() ? 0 : 1 },
         events: {
           onReady: () => resolve(made),
           onStateChange: (event: { data: number }) => {
             if (event.data === PLAYING) settle?.('playing')
           },
           // 101 and 150: the owner does not allow it outside YouTube. 100: removed. 2, 5: bad ID.
-          onError: () => settle?.('refused'),
+          // YouTube may report the same refusal twice: only the video being tried counts.
+          onError: () => {
+            if (!trying || made.getVideoUrl().includes(trying)) settle?.('refused')
+          },
         },
       })
     })
@@ -147,10 +181,16 @@ async function play(videos: Video[]): Promise<Answer> {
     const left = (end - Date.now()) / 1000
     if (left < 2) break
     let made: YTPlayer
+    trying = video.id
     const outcome = waitFor(Math.min(left, ready ? 6 : 10))
     try {
       const fresh = !ready
-      made = await getPlayer(video.id)
+      made = await Promise.race([
+        getPlayer(video.id),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('YouTube did not load.')), left * 1000)),
+      ])
+      if (!mayPlaySound()) silence(made)
+      else if (silenced) soundOn()
       if (!fresh) made.loadVideoById(video.id)
     } catch {
       settle = null
@@ -161,16 +201,16 @@ async function play(videos: Video[]): Promise<Answer> {
     if (label) label.textContent = video.title
     box?.classList.add('open')
     const what = await outcome
-    if (what === 'playing') return { ok: true, text: video.title }
-    if (what === 'waiting') {
-      // The browser did not let it start with sound by itself.
-      const state = made.getPlayerState()
-      if (state === PLAYING) return { ok: true, text: video.title }
-      if (state !== BUFFERING) {
-        return { ok: false, text: `${video.title} is on the screen. Tap play to start it.` }
-      }
-      return { ok: true, text: video.title }
+    if (what === 'refused') continue
+    const state = made.getPlayerState()
+    if (what === 'waiting' && state !== PLAYING && state !== BUFFERING) {
+      // The browser did not let it start by itself.
+      return { ok: false, text: `${video.title} is on the screen. Tap play to start it.` }
     }
+    if (silenced) {
+      return { ok: false, text: `${video.title} is playing without sound. Tap the screen once for sound.` }
+    }
+    return { ok: true, text: video.title }
   }
   close()
   return { ok: false, text: '' }
