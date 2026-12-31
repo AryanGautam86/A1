@@ -221,7 +221,7 @@ class Gateway:
         context = ToolContext(
             self.services, run.conversation_id, getattr(send, "get_location", _no_location), run.id,
             getattr(send, "ask_wikipedia", None), getattr(send, "open_in_browser", None),
-            getattr(send, "on_this_computer", False),
+            getattr(send, "on_this_computer", False), getattr(send, "in_page", None),
         )
         try:
             output = await asyncio.wait_for(tool.run(value, context), max(TOOL_TIMEOUT, tool.seconds))

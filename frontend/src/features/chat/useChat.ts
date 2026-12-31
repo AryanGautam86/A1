@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getConversation, getHealth, type Artifact, type ChatItem, type ToolCard } from '../../lib/api'
 import { askWikipedia } from '../../lib/wikipedia'
+import { control, type Command } from '../player/player'
 import { speaker } from '../voice/speaker'
 
 type ServerEvent = { turn?: number } & (
@@ -13,6 +14,7 @@ type ServerEvent = { turn?: number } & (
   | { type: 'location_request'; request_id: string }
   | { type: 'wikipedia_request'; request_id: string; params: Record<string, string> }
   | { type: 'open_request'; request_id: string; url: string }
+  | { type: 'player_request'; request_id: string; command: Command }
   | { type: 'done' }
   | { type: 'error'; message: string }
 )
@@ -193,6 +195,11 @@ export function useChat({ muted, voiceMode, startPrivate = false, onActivity, on
           socket.current?.send(JSON.stringify({ type: 'opened', request_id: event.request_id, ok }))
           break
         }
+        case 'player_request':
+          control(event.command).then((answer) =>
+            socket.current?.send(JSON.stringify({ type: 'player', request_id: event.request_id, ...answer })),
+          )
+          break
         case 'redacted':
           setItems((list) => {
             const index = list.findLastIndex((i) => i.kind === 'message' && i.role === 'user')

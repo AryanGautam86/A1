@@ -80,12 +80,19 @@ class OpenedIn(BaseModel):
     ok: bool  # False if the browser blocked the new tab
 
 
+class PlayerIn(BaseModel):
+    type: Literal["player"]
+    request_id: str
+    ok: bool  # False if the page's player could not do it
+    text: str = Field(default="", max_length=500)
+
+
 class StopIn(BaseModel):
     type: Literal["stop"]
 
 
 Incoming = TypeAdapter(
-    Annotated[MessageIn | DecisionIn | LocationIn | WikipediaIn | OpenedIn | StopIn, Field(discriminator="type")]
+    Annotated[MessageIn | DecisionIn | LocationIn | WikipediaIn | OpenedIn | PlayerIn | StopIn, Field(discriminator="type")]
 )
 
 
@@ -95,6 +102,7 @@ class Browser:
     LOCATION_TIMEOUT = 20
     WIKIPEDIA_TIMEOUT = 12
     OPEN_TIMEOUT = 10
+    PLAYER_TIMEOUT = 20  # a few videos may refuse to play outside YouTube before one works
 
     def __init__(self, socket: WebSocket, turn: int):
         self.socket = socket
@@ -130,9 +138,16 @@ class Browser:
     async def open_in_browser(self, url: str) -> bool | None:
         return await self._ask({"type": "open_request", "url": url}, self.OPEN_TIMEOUT)
 
-    def answer(self, message: "LocationIn | WikipediaIn | OpenedIn") -> None:
+    async def in_page(self, command: dict) -> tuple[bool, str] | None:
+        """The video player inside A1's own page, for devices without laptop control."""
+        return await self._ask({"type": "player_request", "command": command}, self.PLAYER_TIMEOUT)
+
+    def answer(self, message: "LocationIn | WikipediaIn | OpenedIn | PlayerIn") -> None:
         future = self.waiting.get(message.request_id)
         if future and not future.done():
+            if isinstance(message, PlayerIn):
+                future.set_result((message.ok, message.text))
+                return
             if isinstance(message, OpenedIn):
                 future.set_result(message.ok)
                 return
@@ -304,7 +319,7 @@ async def chat(socket: WebSocket) -> None:
                     {"type": "error", "message": "That message is empty, too long or not valid."}
                 )
                 continue
-            if isinstance(message, LocationIn | WikipediaIn | OpenedIn):
+            if isinstance(message, LocationIn | WikipediaIn | OpenedIn | PlayerIn):
                 if browser:
                     browser.answer(message)
                 continue

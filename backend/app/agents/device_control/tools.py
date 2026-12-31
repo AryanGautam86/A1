@@ -198,16 +198,71 @@ NOT_LINKED = (
 )
 
 
+IN_PAGE_ONLY = (
+    "On this device A1 plays videos inside its own page. There it can pause, play, stop, skip 10 "
+    "seconds, mute, change the speed and the volume, and show the video full screen. Scrolling, "
+    "Shorts, tabs, apps and the computer's own settings need A1 laptop control: tell the user to "
+    "start it on their computer and link it under Connections."
+)
+# What the player in A1's page can do. Everything else needs a computer.
+_IN_PAGE = {"media", "page", "volume"}
+
+
+def _linked(context: ToolContext) -> bool:
+    computer, laptop = context.services.computer, context.services.laptop
+    return (computer is not None and context.on_this_computer) or (
+        laptop is not None and laptop.connected
+    )
+
+
 async def _open(
     context: ToolContext, do: str, changes: bool = True, wait: float | None = None, **args
 ) -> str:
-    """On the computer the user is sitting at, else on the linked laptop."""
+    """On the computer the user is sitting at, else on the linked laptop, else in A1's page."""
     computer, laptop = context.services.computer, context.services.laptop
     if computer is not None and context.on_this_computer:
         return await computer.run(do, **args)
     if laptop is not None and laptop.connected:
         return await laptop.command(do, changes, **({"wait": wait} if wait else {}), **args)
+    if context.in_page is not None and do in _IN_PAGE:
+        answer = await context.in_page({"do": do, **args})
+        if answer is None:
+            raise ToolError("A1's page did not answer. Nothing was done.")
+        done, text = answer
+        if done:
+            return text
+        raise ToolError(f"{text} {IN_PAGE_ONLY}".strip())
     raise ToolError(NOT_LINKED)
+
+
+async def _play_in_page(value: "Play", context: ToolContext) -> ToolOutput | None:
+    """Plays the video in A1's own page, so A1 can still control it. None if it cannot."""
+    youtube = context.services.youtube
+    found = await youtube.videos(value.what) if youtube else []
+    if not found or context.in_page is None:
+        return None
+    answer = await context.in_page(
+        {"do": "play", "videos": [{"id": video, "title": html.unescape(title)} for video, title in found]}
+    )
+    if answer is None:
+        return None
+    done, title = answer
+    if done:
+        return ToolOutput(
+            f"Playing in A1's page: {title}. A1 can pause it, skip, mute and change the volume.",
+            spoken=f"Playing {title}.",
+        )
+    if title:  # the browser wants a tap before it plays sound
+        return ToolOutput(title, spoken=title)
+    # None of them may be played outside YouTube: the first one opens on YouTube itself.
+    video, title = found[0]
+    opened = await open_website(OpenWebsite(address=f"https://www.youtube.com/watch?v={video}"), context)
+    if "blocked" in opened.text:
+        return opened
+    return ToolOutput(
+        f"Playing on YouTube in a new tab: {title}. A1 cannot control that tab from this device.",
+        spoken=f"Playing {html.unescape(title)}.",
+    )
 
 
 async def open_app(value: OpenApp, context: ToolContext) -> ToolOutput:
@@ -247,6 +302,10 @@ class Play(Input):
 
 
 async def play_on_youtube(value: Play, context: ToolContext) -> ToolOutput:
+    if not _linked(context) and context.in_page is not None:
+        played = await _play_in_page(value, context)
+        if played is not None:
+            return played
     if value.on_page:
         try:
             done = await _open(context, "media", key="pick_on_page", what=value.what)

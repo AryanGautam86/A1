@@ -78,6 +78,8 @@ class ToolContext:
     open_in_browser: Callable[[str], Awaitable[bool | None]] | None = None
     # True if the user's browser runs on the computer where A1 itself runs.
     on_this_computer: bool = False
+    # The video player inside A1's page: (done, what happened), or None if the page did not answer.
+    in_page: Callable[[dict], Awaitable[tuple[bool, str] | None]] | None = None
 
 
 @dataclass

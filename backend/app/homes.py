@@ -75,7 +75,7 @@ class Homes:
         self.maps = OpenStreetMap(web)
         self.computer = this_computer()
         key = settings.youtube_api_key
-        self.youtube = YouTube(web, key.get_secret_value()) if key else None
+        self.youtube = YouTube(web, key.get_secret_value() if key else None)
         self._prepare = None
         if self.computer:
             try:
