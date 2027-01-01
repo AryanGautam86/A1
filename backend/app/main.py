@@ -29,6 +29,7 @@ from app.api.login import router as login_router
 from app.api.memory import router as memory_router
 from app.api.page import FOLDER as PAGE_FOLDER
 from app.api.page import Page
+from app.api.platform import router as platform_router
 from app.api.voice import router as voice_router
 from app.config import get_settings
 from app.core.llm import create_groq_client, create_llm
@@ -104,7 +105,7 @@ app.add_middleware(Guard)
 for router in (
     login_router, health_router, chat_router, voice_router, memory_router, files_router,
     connections_router, devices_router, agents_router, admin_router, events_router,
-    feedback_router, profile_router, apps_router,
+    feedback_router, profile_router, apps_router, platform_router,
 ):
     app.include_router(router, prefix="/api")
 if PAGE_FOLDER.is_dir():

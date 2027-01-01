@@ -3,6 +3,7 @@ import AdminPage from './features/admin/AdminPage'
 import NormalMode from './features/chat/NormalMode'
 import ChoosePage from './features/login/ChoosePage'
 import AppsMode from './features/apps/AppsMode'
+import PlatformMode from './features/platform/PlatformMode'
 import FirstPage from './features/login/FirstPage'
 import VoiceMode from './features/voice/VoiceMode'
 import { getLogin, LOGIN_ENDED, logOut, type Login, type User } from './lib/api'
@@ -132,6 +133,7 @@ function Home({ name, email, isAdmin, onLogOut }: HomeProps) {
     )
   }
   if (hash === '#/apps') return <AppsMode onLogOut={onLogOut} />
+  if (hash === '#/platform' || hash.startsWith('#/platform/')) return <PlatformMode hash={hash} onLogOut={onLogOut} />
   // The admin panel is a page of its own, opened from the account corner.
   if (hash === '#/admin' && isAdmin) {
     return (
@@ -149,7 +151,7 @@ function Home({ name, email, isAdmin, onLogOut }: HomeProps) {
     )
   }
   if (!IN_NORMAL_MODE.test(hash)) {
-    return <ChoosePage name={name} onLogOut={onLogOut} onChoose={(mode) => go(mode === 'voice' ? '#/voice' : mode === 'apps' ? '#/apps' : '#/chat')} />
+    return <ChoosePage name={name} onLogOut={onLogOut} onChoose={(mode) => go(mode === 'normal' ? '#/chat' : `#/${mode}`)} />
   }
   return (
     <NormalMode

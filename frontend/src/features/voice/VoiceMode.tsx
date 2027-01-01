@@ -107,13 +107,14 @@ export default function VoiceMode({ isPrivate, onLeave, onLogOut }: Props) {
       const mode = modeAsked(text)
       if (mode) {
         speaker.stop()
-        speaker.add(mode === 'normal' ? 'Opening Normal mode.\n' : mode === 'apps' ? 'Opening Apps mode.\n' : 'Going home.\n')
+        speaker.add(mode === 'normal' ? 'Opening Normal mode.\n' : mode === 'apps' ? 'Opening Apps mode.\n'
+          : mode === 'platform' ? 'Opening Platform mode.\n' : 'Going home.\n')
         let done = false
         const leave = () => {
           if (done) return
           done = true
           if (mode === 'normal') onLeaveRef.current()
-          else go(mode === 'apps' ? '#/apps' : '#/home')
+          else go(mode === 'home' ? '#/home' : `#/${mode}`)
         }
         speaker.afterwards(leave)
         setTimeout(leave, 2500)

@@ -71,6 +71,7 @@ class LLM(Protocol):
         web_search: bool = False,
         background: bool = False,
         fast: bool = False,
+        max_tokens: int = 1500,
     ) -> AsyncIterator[str | ToolCall | Source | Usage]:
         """Yields pieces of text, then any tool calls or sources, then one Usage.
 
@@ -78,6 +79,7 @@ class LLM(Protocol):
         provider searches the web itself and the text cites its sources as [1], [2].
         `background` work uses the smaller models first, to leave the best for the user.
         `fast`: someone is waiting to hear the answer, so the quickest model goes first.
+        `max_tokens`: the longest answer, thinking included.
         """
 
 
@@ -130,6 +132,7 @@ class GroqLLM:
         web_search: bool = False,
         background: bool = False,
         fast: bool = False,
+        max_tokens: int = 1500,
     ) -> AsyncIterator[str | ToolCall | Source | Usage]:
         # Only some models can search the web.
         models = [m for m in self.models if not web_search or m.startswith("openai/gpt-oss")]
@@ -148,7 +151,7 @@ class GroqLLM:
                     "model": model,
                     "messages": [{"role": "system", "content": system}, *to_openai(messages)],
                     "stream": True,
-                    "max_completion_tokens": 1500,
+                    "max_completion_tokens": max_tokens,
                     "reasoning_effort": effort if effort in ("low", "medium") else "high",
                 }
                 if tools:
