@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { changeEvent, createEvent, getEvent, type EventDetails, type QuestionSpec, type Sample } from '../../lib/api'
 import { go } from '../../lib/route'
+import { codeKey } from './codeKeys'
 import Generate from './Generate'
 import { KINDS, QUESTION_KINDS, newQuestion } from './kinds'
 import { LANGUAGES, LANGUAGE_NAME, runProgram, type Language } from './runner'
@@ -431,7 +432,7 @@ function CodeFields({ q, onChange }: { q: Extract<QuestionSpec, { kind: 'code' }
           {LANGUAGES.map((l) => <option key={l} value={l}>{LANGUAGE_NAME[l]}</option>)}
         </select>
         <textarea className="code-area" rows={8} spellCheck={false} value={solution} placeholder="Your solution"
-          onChange={(e) => setSolution(e.target.value)} />
+          onKeyDown={(e) => codeKey(e, solution, setSolution, language)} onChange={(e) => setSolution(e.target.value)} />
         <button type="button" disabled={!solution.trim() || !!status.endsWith('…')} onClick={() => void fill()}>Run it on every input</button>
         {status && <p className="editor-hint" role="status">{status}</p>}
       </details>
@@ -441,6 +442,7 @@ function CodeFields({ q, onChange }: { q: Extract<QuestionSpec, { kind: 'code' }
           <label key={l} className="field">
             {LANGUAGE_NAME[l]}
             <textarea className="code-area" rows={4} spellCheck={false} value={q.starter[l] ?? ''}
+              onKeyDown={(e) => codeKey(e, q.starter[l] ?? '', (next) => onChange({ ...q, starter: { ...q.starter, [l]: next } }), l)}
               onChange={(e) => onChange({ ...q, starter: { ...q.starter, [l]: e.target.value } })} />
           </label>
         ))}

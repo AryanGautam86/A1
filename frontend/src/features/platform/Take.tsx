@@ -4,6 +4,7 @@ import { go } from '../../lib/route'
 import { left, points } from './kinds'
 import { Proctor } from './Proctor'
 import { anyCheck, confirmOwn } from './kinds'
+import { codeKey } from './codeKeys'
 import { LANGUAGE_HINT, LANGUAGE_NAME, runProgram, sameOutput, type Language, type RunResult } from './runner'
 
 /** Taking an event: the questions, the time left, and the answers, marked by the server. */
@@ -237,12 +238,7 @@ export function CodeQ(props: QProps) {
   }
 
   const tab = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Tab' || e.shiftKey) return
-    e.preventDefault()
-    const area = e.currentTarget
-    const { selectionStart: s, selectionEnd: end } = area
-    edit(code.slice(0, s) + '    ' + code.slice(end))
-    requestAnimationFrame(() => area.setSelectionRange(s + 4, s + 4))
+    codeKey(e, code, edit, language)
   }
 
   async function tryExamples() {

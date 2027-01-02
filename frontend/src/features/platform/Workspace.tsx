@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import { sendPractice, type Marked, type PracticeProblem } from '../../lib/api'
+import { codeKey } from './codeKeys'
 import { LANGUAGES, LANGUAGE_NAME, runProgram, sameOutput, type Language, type RunResult } from './runner'
 
 type Case = { input: string; expected?: string }
@@ -52,12 +53,7 @@ export default function Workspace({ slug, problem, topicName, patternName, onSol
       void run()
       return
     }
-    if (e.key !== 'Tab' || e.shiftKey) return
-    e.preventDefault()
-    const area = e.currentTarget
-    const { selectionStart: s, selectionEnd: end } = area
-    edit(code.slice(0, s) + '    ' + code.slice(end))
-    requestAnimationFrame(() => area.setSelectionRange(s + 4, s + 4))
+    codeKey(e, code, edit, language)
   }
 
   async function run() {
